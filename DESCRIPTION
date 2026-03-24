@@ -1,0 +1,22 @@
+Package: ringbp.jl
+Title: Branching Process Outbreak Simulation Powered by Julia
+Version: 0.1.0
+Authors@R:
+    person("Sebastian", "Funk", , "sebastian.funk@lshtm.ac.uk",
+           role = c("aut", "cre"),
+           comment = c(ORCID = "0000-0002-2842-3406"))
+Description: Simulate branching process outbreaks with non-pharmaceutical
+    interventions (isolation, contact tracing, ring vaccination) to assess
+    containment probability. Provides the ringbp API backed by the
+    EpiBranch.jl Julia simulation engine for 10-20x faster execution.
+License: MIT + file LICENSE
+Imports:
+    JuliaConnectoR,
+    data.table
+Suggests:
+    ggplot2,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2
