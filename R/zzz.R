@@ -34,10 +34,10 @@ setup_ringbp <- function(epibranch_path = NULL) {
 
   JuliaConnectoR::juliaEval("using EpiBranch, Distributions, Random, DataFrames")
 
-  # Load bridge functions
+  # Load bridge functions with invokelatest to handle world age
   bridge_path <- system.file("julia", "bridge.jl", package = "ringbp.jl")
   if (nchar(bridge_path) > 0) {
-    JuliaConnectoR::juliaEval(sprintf('include("%s")', bridge_path))
+    JuliaConnectoR::juliaEval(sprintf('Base.invokelatest(include, "%s")', bridge_path))
   }
 
   .ringbp_env$julia_initialised <- TRUE

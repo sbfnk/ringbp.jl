@@ -1,30 +1,17 @@
 #' Run a scenario simulation
 #'
-#' Run `n` replicate outbreak simulations for a given parameter combination.
-#'
 #' @param n Number of simulation replicates
 #' @param initial_cases Number of index cases
-#' @param offspring Offspring distribution options from [offspring_opts()]
-#' @param delays Delay distribution options from [delay_opts()]
+#' @param offspring Offspring options from [offspring_opts()]
+#' @param delays Delay options from [delay_opts()]
 #' @param event_probs Event probability options from [event_prob_opts()]
 #' @param interventions Intervention options from [intervention_opts()]
-#' @param sim Simulation control options from [sim_opts()]
-#' @param seed Random seed for reproducibility
-#' @return A `data.table` with columns: `sim`, `cumulative_cases`, `extinct`,
-#'   and attribute `cap_cases`.
+#' @param sim Simulation options from [sim_opts()]
+#' @param seed Random seed
+#' @return A `data.table` with columns: `sim`, `week`, `weekly_cases`,
+#'   `cumulative`, `effective_r0`, `cases_per_gen`. Attributes: `extinct`,
+#'   `cap_cases`.
 #' @export
-#' @examples
-#' \dontrun{
-#' results <- scenario_sim(
-#'   n = 100,
-#'   initial_cases = 5,
-#'   offspring = offspring_opts(
-#'     community = list(dist = "nbinom", mu = 2.5, size = 0.16)
-#'   ),
-#'   event_probs = event_prob_opts(symptomatic_traced = 0.5)
-#' )
-#' extinct_prob(results)
-#' }
 scenario_sim <- function(
     n = 100,
     initial_cases = 5,
@@ -37,48 +24,35 @@ scenario_sim <- function(
 ) {
   .ensure_julia()
 
-  # Build Julia call via juliaLet with R values substituted
   result <- JuliaConnectoR::juliaLet('
-    results = ringbp_scenario_sim(n;
+    ringbp_batch_flat(n;
       initial_cases=initial_cases,
-      offspring_mu=offspring_mu,
-      offspring_k=offspring_k,
+      offspring_mu=offspring_mu, offspring_k=offspring_k,
       incubation_dist_type=inc_type,
-      incubation_params=Dict("meanlog" => inc_meanlog, "sdlog" => inc_sdlog,
-                             "shape" => inc_shape, "scale" => inc_scale),
+      incubation_params=Dict("meanlog"=>inc_ml, "sdlog"=>inc_sl,
+                             "shape"=>inc_sh, "scale"=>inc_sc),
       isolation_dist_type=iso_type,
-      isolation_params=Dict("meanlog" => iso_meanlog, "sdlog" => iso_sdlog,
-                            "shape" => iso_shape, "scale" => iso_scale),
-      presymptomatic_fraction=presymp,
-      prob_asymptomatic=asymp,
-      symptomatic_traced=traced,
-      quarantine_on_trace=quarantine,
-      test_sensitivity=test_sens,
-      cap_cases=cap_cases,
-      cap_max_days=cap_days,
-      latent_period=latent,
-      seed=seed,
-    )
-    # Extract to simple arrays
-    Dict(
-      "extinct" => [r["extinct"] for r in results],
-      "cumulative" => [r["cumulative_cases"] for r in results],
-    )
+      isolation_params=Dict("meanlog"=>iso_ml, "sdlog"=>iso_sl,
+                            "shape"=>iso_sh, "scale"=>iso_sc),
+      presymptomatic_fraction=presymp, prob_asymptomatic=asymp,
+      symptomatic_traced=traced, quarantine_on_trace=quarantine,
+      test_sensitivity=test_sens, cap_cases=cap_cases,
+      cap_max_days=cap_days, latent_period=latent, seed=seed)
   ',
     n = as.integer(n),
     initial_cases = as.integer(initial_cases),
     offspring_mu = offspring$community$mu,
     offspring_k = offspring$community$size,
     inc_type = .dist_type(delays$incubation_period),
-    inc_meanlog = .dist_param(delays$incubation_period, "meanlog"),
-    inc_sdlog = .dist_param(delays$incubation_period, "sdlog"),
-    inc_shape = .dist_param(delays$incubation_period, "shape"),
-    inc_scale = .dist_param(delays$incubation_period, "scale"),
+    inc_ml = .dist_param(delays$incubation_period, "meanlog"),
+    inc_sl = .dist_param(delays$incubation_period, "sdlog"),
+    inc_sh = .dist_param(delays$incubation_period, "shape"),
+    inc_sc = .dist_param(delays$incubation_period, "scale"),
     iso_type = .dist_type(delays$onset_to_isolation),
-    iso_meanlog = .dist_param(delays$onset_to_isolation, "meanlog"),
-    iso_sdlog = .dist_param(delays$onset_to_isolation, "sdlog"),
-    iso_shape = .dist_param(delays$onset_to_isolation, "shape"),
-    iso_scale = .dist_param(delays$onset_to_isolation, "scale"),
+    iso_ml = .dist_param(delays$onset_to_isolation, "meanlog"),
+    iso_sl = .dist_param(delays$onset_to_isolation, "sdlog"),
+    iso_sh = .dist_param(delays$onset_to_isolation, "shape"),
+    iso_sc = .dist_param(delays$onset_to_isolation, "scale"),
     presymp = event_probs$presymptomatic_transmission,
     asymp = event_probs$asymptomatic,
     traced = event_probs$symptomatic_traced,
@@ -90,20 +64,26 @@ scenario_sim <- function(
     seed = as.integer(seed)
   )
 
+  # Build data.table from flat Julia arrays (single transfer)
   dt <- data.table::data.table(
-    sim = seq_len(n),
-    cumulative_cases = as.integer(result[["cumulative"]]),
-    extinct = as.logical(result[["extinct"]])
+    sim = as.integer(.jl_vec(result[["sim"]])),
+    week = as.integer(.jl_vec(result[["week"]])),
+    weekly_cases = as.integer(.jl_vec(result[["weekly_cases"]])),
+    cumulative = as.integer(.jl_vec(result[["cumulative"]])),
+    effective_r0 = as.double(.jl_vec(result[["effective_r0"]]))
   )
+
+  extinct_vec <- as.logical(.jl_vec(result[["extinct"]]))
   attr(dt, "cap_cases") <- sim$cap_cases
-  class(dt) <- c("ringbp_scenario", class(dt))
+  attr(dt, "extinct") <- extinct_vec
   dt
 }
 
 #' Run a single outbreak simulation
 #'
 #' @inheritParams scenario_sim
-#' @return A list with `cumulative_cases` and `extinct`.
+#' @return A `data.table` with columns: `week`, `weekly_cases`, `cumulative`,
+#'   `effective_r0`. Attribute: `extinct`.
 #' @export
 outbreak_model <- function(
     initial_cases = 5,
@@ -114,31 +94,84 @@ outbreak_model <- function(
     sim = sim_opts(),
     seed = sample.int(.Machine$integer.max, 1)
 ) {
-  results <- scenario_sim(
+  ss <- scenario_sim(
     n = 1, initial_cases = initial_cases,
     offspring = offspring, delays = delays,
     event_probs = event_probs, interventions = interventions,
     sim = sim, seed = seed
   )
-  list(
-    cumulative_cases = results$cumulative_cases[1],
-    extinct = results$extinct[1]
-  )
+  dt <- ss[ss$sim == 1, -"sim"]
+  attr(dt, "extinct") <- attr(ss, "extinct")[1]
+  dt
 }
 
-#' Compute extinction/containment probability
+#' Compute extinction probability
 #'
 #' @param scenario Result from [scenario_sim()]
-#' @return Numeric probability of containment
+#' @param extinction_week Optional week or week range for extinction detection
+#' @return Numeric containment probability
 #' @export
-extinct_prob <- function(scenario) {
+extinct_prob <- function(scenario, extinction_week = NULL) {
+  mean(detect_extinct(scenario, extinction_week)$extinct)
+}
+
+#' Detect extinction per simulation
+#'
+#' @param scenario Result from [scenario_sim()]
+#' @param extinction_week Optional week or week range
+#' @return A `data.table` with columns `sim` and `extinct`
+#' @export
+detect_extinct <- function(scenario, extinction_week = NULL) {
   cap <- attr(scenario, "cap_cases")
-  if (!is.null(cap)) {
-    n_extinct <- sum(scenario$extinct & scenario$cumulative_cases < cap)
-  } else {
-    n_extinct <- sum(scenario$extinct)
+  sims <- sort(unique(scenario$sim))
+  n <- length(sims)
+  extinct <- logical(n)
+
+  for (i in seq_along(sims)) {
+    s <- sims[i]
+    sim_data <- scenario[scenario$sim == s, ]
+    total <- max(sim_data$cumulative)
+
+    if (!is.null(cap) && total >= cap) {
+      extinct[i] <- FALSE
+    } else if (is.null(extinction_week)) {
+      attr_ext <- attr(scenario, "extinct")
+      extinct[i] <- if (!is.null(attr_ext)) attr_ext[i] else {
+        sim_data$weekly_cases[nrow(sim_data)] == 0
+      }
+    } else {
+      wks <- if (length(extinction_week) == 1) {
+        extinction_week
+      } else {
+        seq(min(extinction_week), max(extinction_week))
+      }
+      relevant <- sim_data[sim_data$week %in% wks, ]
+      extinct[i] <- nrow(relevant) == 0 || all(relevant$weekly_cases == 0)
+    }
   }
-  n_extinct / nrow(scenario)
+
+  data.table::data.table(sim = sims, extinct = extinct)
+}
+
+#' Convert incubation period to generation time
+#'
+#' @param symptom_onset_time Numeric vector of symptom onset times
+#' @param exposure_time Numeric vector of exposure times
+#' @param alpha Skew-normal alpha parameter
+#' @param latent_period Minimum generation time (default 0)
+#' @return Numeric vector of generation times
+#' @export
+incubation_to_generation_time <- function(
+    symptom_onset_time, exposure_time, alpha, latent_period = 0
+) {
+  .ensure_julia()
+  as.double(JuliaConnectoR::juliaLet(
+    "ringbp_incubation_to_gt(sot, et, alpha, lp)",
+    sot = as.double(symptom_onset_time),
+    et = as.double(exposure_time),
+    alpha = as.double(alpha),
+    lp = as.double(latent_period)
+  ))
 }
 
 # ── Internal helpers ─────────────────────────────────────────────────
@@ -148,4 +181,13 @@ extinct_prob <- function(scenario) {
 .dist_param <- function(spec, name) {
   val <- spec[[name]]
   if (is.null(val)) 0.0 else as.double(val)
+}
+
+# Safe Julia-to-R: handles both proxy objects and already-converted values
+.jl_vec <- function(x) {
+  if (inherits(x, "JuliaProxy")) {
+    JuliaConnectoR::juliaGet(x)
+  } else {
+    x
+  }
 }

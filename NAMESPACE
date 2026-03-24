@@ -1,6 +1,8 @@
 export(scenario_sim)
 export(outbreak_model)
 export(extinct_prob)
+export(detect_extinct)
+export(incubation_to_generation_time)
 export(offspring_opts)
 export(delay_opts)
 export(event_prob_opts)
