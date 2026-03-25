@@ -2,7 +2,6 @@
 # and test-outbreak_model.R
 
 test_that("scenario_sim has correct output format", {
-  skip_if(Sys.getenv("JULIA_PROJECT") == "", "JULIA_PROJECT not set")
 
   res <- scenario_sim(
     n = 3, initial_cases = 5, seed = 42,
@@ -30,7 +29,6 @@ test_that("scenario_sim has correct output format", {
 })
 
 test_that("scenario_sim extinct attribute is correct length", {
-  skip_if(Sys.getenv("JULIA_PROJECT") == "", "JULIA_PROJECT not set")
 
   res <- scenario_sim(
     n = 5, initial_cases = 5, seed = 42,
@@ -46,7 +44,6 @@ test_that("scenario_sim extinct attribute is correct length", {
 })
 
 test_that("extinct_prob with R~0 gives 1", {
-  skip_if(Sys.getenv("JULIA_PROJECT") == "", "JULIA_PROJECT not set")
 
   res <- scenario_sim(
     n = 5, initial_cases = 5, seed = 42,
@@ -60,7 +57,6 @@ test_that("extinct_prob with R~0 gives 1", {
 })
 
 test_that("extinct_prob with very high R gives 0", {
-  skip_if(Sys.getenv("JULIA_PROJECT") == "", "JULIA_PROJECT not set")
 
   res <- scenario_sim(
     n = 5, initial_cases = 5, seed = 42,
@@ -74,7 +70,6 @@ test_that("extinct_prob with very high R gives 0", {
 })
 
 test_that("outbreak_model has correct output format", {
-  skip_if(Sys.getenv("JULIA_PROJECT") == "", "JULIA_PROJECT not set")
 
   res <- outbreak_model(
     initial_cases = 5, seed = 42,
@@ -89,7 +84,6 @@ test_that("outbreak_model has correct output format", {
 })
 
 test_that("incubation_to_generation_time works", {
-  skip_if(Sys.getenv("JULIA_PROJECT") == "", "JULIA_PROJECT not set")
 
   gt <- incubation_to_generation_time(
     symptom_onset_time = 1:5,
@@ -103,7 +97,6 @@ test_that("incubation_to_generation_time works", {
 })
 
 test_that("incubation_to_generation_time respects latent_period", {
-  skip_if(Sys.getenv("JULIA_PROJECT") == "", "JULIA_PROJECT not set")
 
   lp <- 3
   gt <- incubation_to_generation_time(
@@ -116,7 +109,6 @@ test_that("incubation_to_generation_time respects latent_period", {
 })
 
 test_that("incubation_to_generation_time alpha skewness", {
-  skip_if(Sys.getenv("JULIA_PROJECT") == "", "JULIA_PROJECT not set")
 
   # Positive alpha = right skew (mean > median)
   gt_right <- incubation_to_generation_time(rep(100, 10000), rep(0, 10000), alpha = 10)
