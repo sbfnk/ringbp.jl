@@ -7,6 +7,7 @@ function _ringbp_sim(
 
   offspring = mu > 0 ? NegBin(mu, k) : Poisson(0.0)
 
+  # Generation time: skew-normal centred on incubation period (omega=2, matching ringbp)
   gt = if mu > 0 && isfinite(alpha)
     (ip::Float64) -> EpiBranch._TruncatedSkewNormal(ip, 2.0, alpha)
   else
@@ -30,7 +31,8 @@ function _ringbp_sim(
   inc_dist = _DIST[inc_t](inc_ml, inc_sl, inc_sh, inc_sc)
   ascale = mu > 0 ? asymp_mu / mu : 1.0
   cbase = Disease(incubation_period=inc_dist, prob_asymptomatic=prob_asymp)
-  attr = if ascale == 1.0
+  # Asymptomatic cases transmit at reduced rate via infectiousness scaling
+  case_attributes = if ascale == 1.0
     cbase
   else
     (rng, ind) -> begin
@@ -46,7 +48,7 @@ function _ringbp_sim(
 
   for i in 1:n
     st = simulate(model;
-      interventions=intv, attributes=attr,
+      interventions=intv, attributes=case_attributes,
       sim_opts=SimOpts(max_cases=cap_cases, max_time=cap_days, n_initial=ic),
       rng=Random.Xoshiro(seed + i))
     push!(ext, st.extinct)

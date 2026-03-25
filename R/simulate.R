@@ -22,41 +22,55 @@ scenario_sim <- function(
     v <- spec[[nm]]; if (is.null(v)) 0.0 else as.double(v)
   }
 
-  # Push parameters via julia_assign (safe, no string interpolation)
+  # Validate distribution specs
+  .validate_dist(delays$incubation_period)
+  .validate_dist(delays$onset_to_isolation)
+
+  # Offspring parameters
   JuliaCall::julia_assign("_n", as.integer(n))
   JuliaCall::julia_assign("_ic", as.integer(initial_cases))
   JuliaCall::julia_assign("_mu", offspring$community$mu)
   JuliaCall::julia_assign("_k", offspring$community$size)
   JuliaCall::julia_assign("_amu", .dist_mean(offspring$asymptomatic))
-  # Map isolated offspring to residual_transmission ratio
   iso_mu <- .dist_mean(offspring$isolated)
   comm_mu <- offspring$community$mu
-  resid_trans <- if (comm_mu > 0) iso_mu / comm_mu else 0.0
-  JuliaCall::julia_assign("_rt", resid_trans)
+  JuliaCall::julia_assign("_rt", if (comm_mu > 0) iso_mu / comm_mu else 0.0)
+
+  # Incubation period distribution
   JuliaCall::julia_assign("_inc_t", delays$incubation_period$dist)
   JuliaCall::julia_assign("_inc_ml", dp(delays$incubation_period, "meanlog"))
   JuliaCall::julia_assign("_inc_sl", dp(delays$incubation_period, "sdlog"))
   JuliaCall::julia_assign("_inc_sh", dp(delays$incubation_period, "shape"))
   JuliaCall::julia_assign("_inc_sc", dp(delays$incubation_period, "scale"))
+
+  # Onset-to-isolation delay distribution
   JuliaCall::julia_assign("_iso_t", delays$onset_to_isolation$dist)
   JuliaCall::julia_assign("_iso_ml", dp(delays$onset_to_isolation, "meanlog"))
   JuliaCall::julia_assign("_iso_sl", dp(delays$onset_to_isolation, "sdlog"))
   JuliaCall::julia_assign("_iso_sh", dp(delays$onset_to_isolation, "shape"))
   JuliaCall::julia_assign("_iso_sc", dp(delays$onset_to_isolation, "scale"))
+
+  # Event probabilities and interventions
   JuliaCall::julia_assign("_alpha", event_probs$alpha)
   JuliaCall::julia_assign("_pa", event_probs$asymptomatic)
   JuliaCall::julia_assign("_tr", event_probs$symptomatic_traced)
   JuliaCall::julia_assign("_qu", interventions$quarantine)
   JuliaCall::julia_assign("_ts", interventions$test_sensitivity)
+
+  # Simulation control
   JuliaCall::julia_assign("_cc", as.integer(sim$cap_cases))
   JuliaCall::julia_assign("_cd", as.double(sim$cap_max_days))
   JuliaCall::julia_assign("_lp", as.double(delays$latent_period))
   JuliaCall::julia_assign("_sd", as.integer(seed))
 
-  # Call Julia (all params via assigned variables — no string interpolation)
-  JuliaCall::julia_command(
-    "_r = _ringbp_sim(_n,_ic,_mu,_k,_amu,_rt,_inc_t,_inc_ml,_inc_sl,_inc_sh,_inc_sc,_iso_t,_iso_ml,_iso_sl,_iso_sh,_iso_sc,_alpha,_pa,_tr,_qu,_ts,_cc,_cd,_lp,_sd)"
-  )
+  # Run simulation in Julia
+  JuliaCall::julia_command(paste0(
+    "_r = _ringbp_sim(",
+    "_n,_ic,_mu,_k,_amu,_rt,",
+    "_inc_t,_inc_ml,_inc_sl,_inc_sh,_inc_sc,",
+    "_iso_t,_iso_ml,_iso_sl,_iso_sh,_iso_sc,",
+    "_alpha,_pa,_tr,_qu,_ts,_cc,_cd,_lp,_sd)"
+  ))
 
   # Pull results
   extinct <- as.logical(JuliaCall::julia_eval("_r.extinct"))
@@ -159,8 +173,36 @@ incubation_to_generation_time <- function(
 }
 
 # ── Internal ─────────────────────────────────────────────────────────
+
 .dist_mean <- function(spec) {
-  if (spec$dist == "nbinom") return(spec$mu)
-  if (spec$dist == "pois") return(spec$lambda)
-  0.0
+  switch(spec$dist,
+    nbinom = spec$mu,
+    pois = spec$lambda,
+    gamma = spec$shape * spec$scale,
+    lnorm = exp(spec$meanlog + spec$sdlog^2 / 2),
+    weibull = spec$scale * gamma(1 + 1 / spec$shape),
+    exp = 1 / spec$shape,
+    stop("Unknown distribution: ", spec$dist)
+  )
+}
+
+# Required parameter names per distribution type
+.DIST_PARAMS <- list(
+  nbinom = c("mu", "size"),
+  pois = "lambda",
+  lnorm = c("meanlog", "sdlog"),
+  weibull = c("shape", "scale"),
+  gamma = c("shape", "scale"),
+  exp = "rate"
+)
+
+.validate_dist <- function(spec) {
+  if (is.null(spec$dist)) stop("Distribution spec must have a 'dist' field")
+  required <- .DIST_PARAMS[[spec$dist]]
+  if (is.null(required)) stop("Unknown distribution type: ", spec$dist)
+  missing <- setdiff(required, names(spec))
+  if (length(missing) > 0) {
+    stop("Distribution '", spec$dist, "' requires: ",
+         paste(missing, collapse = ", "))
+  }
 }
