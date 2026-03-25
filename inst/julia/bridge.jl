@@ -18,40 +18,29 @@ const DIST_MAP = Dict(
 
 to_dist(type::String, params::Dict) = DIST_MAP[type](params)
 
-# ── Single entry point ───────────────────────────────────────────────
+# ── Single entry point for R ─────────────────────────────────────────
 
+"""
+Run n outbreak simulations and return flat arrays for R.
+Takes a single config Dict — no positional parameter explosion.
+"""
 function run_scenarios(config::AbstractDict)
     n = config["n"]
     base_seed = get(config, "seed", 2020)
 
-    # Offspring
+    # Build model
     mu = Float64(config["offspring_mu"])
     k = Float64(config["offspring_k"])
     offspring = mu > 0 ? NegBin(mu, k) : Poisson(0.0)
-
-    # Asymptomatic offspring scaling
-    asymp_mu = Float64(get(config, "asymptomatic_mu", mu))
-
-    # Generation time
-    alpha = Float64(config["alpha"])
+    presymp = Float64(config["presymptomatic_fraction"])
     latent = Float64(get(config, "latent_period", 0.0))
 
-    gt = if mu > 0 && isfinite(alpha)
-        function(inc_period::Float64)
-            EpiBranch._TruncatedSkewNormal(inc_period, 2.0, alpha)
-        end
-    elseif mu > 0
-        function(inc_period::Float64)
-            Dirac(inc_period)
-        end
-    else
-        nothing
-    end
+    gt = mu > 0 ? ringbp_generation_time(presymptomatic_fraction=presymp) : nothing
     model = gt === nothing ?
         BranchingProcess(offspring) :
         BranchingProcess(offspring, gt; latent_period=latent)
 
-    # Interventions
+    # Build interventions
     iso = Isolation(
         delay=to_dist(config["iso_type"], config["iso_params"]),
         test_sensitivity=Float64(config["test_sensitivity"]))
@@ -64,23 +53,10 @@ function run_scenarios(config::AbstractDict)
             quarantine_on_trace=Bool(config["quarantine"])))
     end
 
-    # Clinical attributes with asymptomatic R scaling
-    inc_dist = to_dist(config["inc_type"], config["inc_params"])
-    prob_asymp = Float64(config["prob_asymptomatic"])
-    asymp_infectiousness = mu > 0 ? asymp_mu / mu : 1.0
-
-    # Custom attributes function that sets infectiousness for asymptomatic
-    clinical_base = Disease(incubation_period=inc_dist, prob_asymptomatic=prob_asymp)
-    attributes = if asymp_infectiousness ≈ 1.0
-        clinical_base
-    else
-        function(rng, ind)
-            clinical_base(rng, ind)
-            if is_asymptomatic(ind)
-                ind.infectiousness *= asymp_infectiousness
-            end
-        end
-    end
+    # Build clinical attributes
+    clinical = Disease(
+        incubation_period=to_dist(config["inc_type"], config["inc_params"]),
+        prob_asymptomatic=Float64(config["prob_asymptomatic"]))
 
     cap_cases = Int(config["cap_cases"])
     cap_days = Float64(config["cap_max_days"])
@@ -90,12 +66,11 @@ function run_scenarios(config::AbstractDict)
     sim_ids = Int[]; weeks = Int[]; weekly_cases = Int[]
     cumulative = Int[]; eff_r0 = Float64[]
     extinct = Bool[]; total_cases = Int[]
-    cases_per_gen_all = Vector{Vector{Int}}()
 
     for i in 1:n
         rng = Random.Xoshiro(base_seed + i)
         state = simulate(model;
-            interventions=interventions, attributes=attributes,
+            interventions=interventions, attributes=clinical,
             sim_opts=SimOpts(max_cases=cap_cases, max_time=cap_days,
                              n_initial=initial),
             rng=rng)
@@ -113,16 +88,6 @@ function run_scenarios(config::AbstractDict)
         gen_R_df = generation_R(state)
         r0 = nrow(gen_R_df) > 0 ? mean(gen_R_df.R_eff) : 0.0
 
-        # Cases per generation
-        gen_counts = Dict{Int,Int}()
-        for ind in state.individuals
-            is_infected(ind) || continue
-            g = ind.generation
-            gen_counts[g] = get(gen_counts, g, 0) + 1
-        end
-        max_gen = isempty(gen_counts) ? 0 : maximum(keys(gen_counts))
-        push!(cases_per_gen_all, [get(gen_counts, g, 0) for g in 0:max_gen])
-
         for w in 0:n_weeks
             push!(sim_ids, i)
             push!(weeks, w)
@@ -138,11 +103,11 @@ function run_scenarios(config::AbstractDict)
         "sim" => sim_ids, "week" => weeks,
         "weekly_cases" => weekly_cases, "cumulative" => cumulative,
         "effective_r0" => eff_r0, "extinct" => extinct,
-        "total_cases" => total_cases, "cases_per_gen" => cases_per_gen_all,
+        "total_cases" => total_cases,
     )
 end
 
-# ── Generation time helper ───────────────────────────────────────────
+# ── Generation time helper (exported for incubation_to_generation_time) ──
 
 function incub_to_gt(onset_times, exposure_times, alpha, latent_period)
     n = length(onset_times)

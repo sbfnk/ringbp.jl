@@ -2,38 +2,25 @@
 .ringbp_env$julia_initialised <- FALSE
 
 #' Set up Julia and load EpiBranch.jl
-#'
-#' EpiBranch.jl must be installed in the default Julia environment
-#' (not a project environment). Install it with:
-#' `julia -e 'using Pkg; Pkg.add(url="https://github.com/epiforecasts/EpiBranch.jl")'`
-#'
-#' @param install If TRUE (default), install EpiBranch.jl if not found
+#' @param epibranch_path Path to EpiBranch.jl project (NULL installs from GitHub)
 #' @export
-setup_ringbp <- function(install = TRUE) {
+setup_ringbp <- function(epibranch_path = NULL) {
   if (.ringbp_env$julia_initialised) return(invisible(NULL))
 
-  suppressWarnings(JuliaCall::julia_setup())
-
-  if (install) {
-    tryCatch(
-      JuliaCall::julia_eval("using EpiBranch"),
-      error = function(e) {
-        message("Installing EpiBranch.jl...")
-        JuliaCall::julia_eval(
-          'import Pkg; Pkg.add(url="https://github.com/epiforecasts/EpiBranch.jl")'
-        )
-        JuliaCall::julia_eval("using EpiBranch")
-      }
-    )
-  } else {
-    JuliaCall::julia_eval("using EpiBranch")
+  if (!is.null(epibranch_path)) {
+    Sys.setenv(JULIA_PROJECT = epibranch_path)
+  } else if (Sys.getenv("JULIA_PROJECT") == "") {
+    JuliaConnectoR::juliaEval('
+      import Pkg
+      try using EpiBranch catch
+        Pkg.add(url="https://github.com/epiforecasts/EpiBranch.jl")
+      end')
   }
-  JuliaCall::julia_eval("using Distributions, Random, DataFrames")
+
+  JuliaConnectoR::juliaEval("using EpiBranch, Distributions, Random, DataFrames")
 
   bridge <- system.file("julia", "bridge.jl", package = "ringbp.jl")
-  if (nchar(bridge) > 0) {
-    JuliaCall::julia_command(sprintf('include("%s")', bridge))
-  }
+  if (nchar(bridge) > 0) JuliaConnectoR::juliaEval(sprintf('include("%s")', bridge))
 
   .ringbp_env$julia_initialised <- TRUE
   message("ringbp.jl ready")

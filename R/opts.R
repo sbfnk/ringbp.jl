@@ -66,16 +66,11 @@ event_prob_opts <- function(
 ) {
   stopifnot(
     asymptomatic >= 0, asymptomatic <= 1,
-    presymptomatic_transmission >= 0, presymptomatic_transmission < 1,
+    presymptomatic_transmission > 0, presymptomatic_transmission < 1,
     symptomatic_traced >= 0, symptomatic_traced <= 1
   )
-  # Compute skew-normal alpha via numeric optimisation (matching ringbp)
-  # Find alpha such that P(SkewNormal(0, 2, alpha) < 0) = presymptomatic_transmission
-  alpha <- if (presymptomatic_transmission == 0) {
-    -Inf
-  } else {
-    .presymptomatic_to_alpha(presymptomatic_transmission)
-  }
+  # Compute skew-normal alpha (matching ringbp's presymptomatic_transmission_to_alpha)
+  alpha <- tan(pi * (0.5 - presymptomatic_transmission))
 
   structure(
     list(
@@ -118,10 +113,12 @@ sim_opts <- function(cap_max_days = 350, cap_cases = 5000) {
 
 # ── Internal helpers ─────────────────────────────────────────────────
 
-#' Wrap an R offspring function into a NegBin list spec via moment matching.
-#' Only valid for count distributions (offspring). Not for delays.
+#' Wrap an R function-based distribution spec into our list format
+#' (best-effort: samples to estimate mean, uses nbinom fallback)
 #' @noRd
 .wrap_dist_func <- function(f, name) {
+  # We can't pass arbitrary R functions to Julia, so we estimate
+  # the mean and dispersion from a large sample
   sample <- f(10000)
   m <- mean(sample)
   v <- var(sample)
@@ -131,15 +128,4 @@ sim_opts <- function(cap_max_days = 350, cap_cases = 5000) {
     k <- m^2 / (v - m)
     list(dist = "nbinom", mu = m, size = k)
   }
-}
-
-#' Numeric optimisation to find skew-normal alpha from presymptomatic fraction.
-#' Matches ringbp's presymptomatic_transmission_to_alpha().
-#' Finds alpha such that P(SkewNormal(0, 2, alpha) < 0) = target.
-#' @noRd
-.presymptomatic_to_alpha <- function(target) {
-  # For SkewNormal(xi, omega, alpha): P(X < xi) = 0.5 - arctan(alpha)/pi
-  # This is independent of omega.
-  # => alpha = tan(pi * (0.5 - target))
-  tan(pi * (0.5 - target))
 }

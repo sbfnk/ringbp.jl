@@ -11,7 +11,7 @@ Description: Simulate branching process outbreaks with non-pharmaceutical
     EpiBranch.jl Julia simulation engine for 10-20x faster execution.
 License: MIT + file LICENSE
 Imports:
-    JuliaCall,
+    JuliaConnectoR,
     data.table
 Suggests:
     ggplot2,
