@@ -18,31 +18,29 @@ const DIST_MAP = Dict(
 
 to_dist(type::String, params::Dict) = DIST_MAP[type](params)
 
-# ── Single entry point for R ─────────────────────────────────────────
+# ── Single entry point ───────────────────────────────────────────────
 
-"""
-Run n outbreak simulations and return flat arrays for R.
-Takes a single config Dict — no positional parameter explosion.
-"""
 function run_scenarios(config::AbstractDict)
     n = config["n"]
     base_seed = get(config, "seed", 2020)
 
-    # Build model
+    # Offspring
     mu = Float64(config["offspring_mu"])
     k = Float64(config["offspring_k"])
     offspring = mu > 0 ? NegBin(mu, k) : Poisson(0.0)
+
+    # Asymptomatic offspring scaling
+    asymp_mu = Float64(get(config, "asymptomatic_mu", mu))
+
+    # Generation time
     alpha = Float64(config["alpha"])
     latent = Float64(get(config, "latent_period", 0.0))
 
-    # Use alpha directly (computed by R's numeric optimisation) rather than
-    # recomputing from presymptomatic_fraction
     gt = if mu > 0 && isfinite(alpha)
         function(inc_period::Float64)
             EpiBranch._TruncatedSkewNormal(inc_period, 2.0, alpha)
         end
     elseif mu > 0
-        # alpha=-Inf means no presymptomatic transmission: generation time = incubation
         function(inc_period::Float64)
             Dirac(inc_period)
         end
@@ -53,7 +51,7 @@ function run_scenarios(config::AbstractDict)
         BranchingProcess(offspring) :
         BranchingProcess(offspring, gt; latent_period=latent)
 
-    # Build interventions
+    # Interventions
     iso = Isolation(
         delay=to_dist(config["iso_type"], config["iso_params"]),
         test_sensitivity=Float64(config["test_sensitivity"]))
@@ -66,10 +64,23 @@ function run_scenarios(config::AbstractDict)
             quarantine_on_trace=Bool(config["quarantine"])))
     end
 
-    # Build clinical attributes
-    clinical = Disease(
-        incubation_period=to_dist(config["inc_type"], config["inc_params"]),
-        prob_asymptomatic=Float64(config["prob_asymptomatic"]))
+    # Clinical attributes with asymptomatic R scaling
+    inc_dist = to_dist(config["inc_type"], config["inc_params"])
+    prob_asymp = Float64(config["prob_asymptomatic"])
+    asymp_infectiousness = mu > 0 ? asymp_mu / mu : 1.0
+
+    # Custom attributes function that sets infectiousness for asymptomatic
+    clinical_base = Disease(incubation_period=inc_dist, prob_asymptomatic=prob_asymp)
+    attributes = if asymp_infectiousness ≈ 1.0
+        clinical_base
+    else
+        function(rng, ind)
+            clinical_base(rng, ind)
+            if is_asymptomatic(ind)
+                ind.infectiousness *= asymp_infectiousness
+            end
+        end
+    end
 
     cap_cases = Int(config["cap_cases"])
     cap_days = Float64(config["cap_max_days"])
@@ -84,7 +95,7 @@ function run_scenarios(config::AbstractDict)
     for i in 1:n
         rng = Random.Xoshiro(base_seed + i)
         state = simulate(model;
-            interventions=interventions, attributes=clinical,
+            interventions=interventions, attributes=attributes,
             sim_opts=SimOpts(max_cases=cap_cases, max_time=cap_days,
                              n_initial=initial),
             rng=rng)
@@ -110,8 +121,7 @@ function run_scenarios(config::AbstractDict)
             gen_counts[g] = get(gen_counts, g, 0) + 1
         end
         max_gen = isempty(gen_counts) ? 0 : maximum(keys(gen_counts))
-        cpg = [get(gen_counts, g, 0) for g in 0:max_gen]
-        push!(cases_per_gen_all, cpg)
+        push!(cases_per_gen_all, [get(gen_counts, g, 0) for g in 0:max_gen])
 
         for w in 0:n_weeks
             push!(sim_ids, i)
@@ -128,12 +138,11 @@ function run_scenarios(config::AbstractDict)
         "sim" => sim_ids, "week" => weeks,
         "weekly_cases" => weekly_cases, "cumulative" => cumulative,
         "effective_r0" => eff_r0, "extinct" => extinct,
-        "total_cases" => total_cases,
-        "cases_per_gen" => cases_per_gen_all,
+        "total_cases" => total_cases, "cases_per_gen" => cases_per_gen_all,
     )
 end
 
-# ── Generation time helper (exported for incubation_to_generation_time) ──
+# ── Generation time helper ───────────────────────────────────────────
 
 function incub_to_gt(onset_times, exposure_times, alpha, latent_period)
     n = length(onset_times)

@@ -27,6 +27,8 @@ scenario_sim <- function(
   JuliaCall::julia_assign("_ic", as.integer(initial_cases))
   JuliaCall::julia_assign("_mu", offspring$community$mu)
   JuliaCall::julia_assign("_k", offspring$community$size)
+  JuliaCall::julia_assign("_asymp_mu", offspring$asymptomatic$mu)
+  JuliaCall::julia_assign("_asymp_k", offspring$asymptomatic$size)
   JuliaCall::julia_assign("_alpha", event_probs$alpha)
   JuliaCall::julia_assign("_asymp", event_probs$asymptomatic)
   JuliaCall::julia_assign("_traced", event_probs$symptomatic_traced)
@@ -40,7 +42,9 @@ scenario_sim <- function(
   # Build Dict and run in Julia
   JuliaCall::julia_command(sprintf('
     _result = run_scenarios(Dict{String,Any}(
-      "n"=>_n, "initial_cases"=>_ic, "offspring_mu"=>_mu, "offspring_k"=>_k,
+      "n"=>_n, "initial_cases"=>_ic,
+      "offspring_mu"=>_mu, "offspring_k"=>_k,
+      "asymptomatic_mu"=>_asymp_mu, "asymptomatic_k"=>_asymp_k,
       "inc_type"=>"%s",
       "inc_params"=>Dict("meanlog"=>%.6f,"sdlog"=>%.6f,"shape"=>%.6f,"scale"=>%.6f),
       "iso_type"=>"%s",
