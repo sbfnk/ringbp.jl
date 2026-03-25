@@ -58,6 +58,7 @@ scenario_sim <- function(
   ))
 
   # Pull flat arrays back to R
+  n_sims <- as.integer(n)
   dt <- data.table::data.table(
     sim = as.integer(JuliaCall::julia_eval('_result["sim"]')),
     week = as.integer(JuliaCall::julia_eval('_result["week"]')),
@@ -65,6 +66,13 @@ scenario_sim <- function(
     cumulative = as.integer(JuliaCall::julia_eval('_result["cumulative"]')),
     effective_r0 = as.double(JuliaCall::julia_eval('_result["effective_r0"]'))
   )
+
+  # Add cases_per_gen as a list column (one vector per sim, repeated per week)
+  cpg_list <- lapply(seq_len(n_sims), function(i) {
+    as.integer(JuliaCall::julia_eval(sprintf('_result["cases_per_gen"][%d]', i)))
+  })
+  dt[, cases_per_gen := cpg_list[sim]]
+
   attr(dt, "cap_cases") <- sim$cap_cases
   attr(dt, "extinct") <- as.logical(JuliaCall::julia_eval('_result["extinct"]'))
 

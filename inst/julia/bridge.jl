@@ -79,6 +79,7 @@ function run_scenarios(config::AbstractDict)
     sim_ids = Int[]; weeks = Int[]; weekly_cases = Int[]
     cumulative = Int[]; eff_r0 = Float64[]
     extinct = Bool[]; total_cases = Int[]
+    cases_per_gen_all = Vector{Vector{Int}}()
 
     for i in 1:n
         rng = Random.Xoshiro(base_seed + i)
@@ -101,6 +102,17 @@ function run_scenarios(config::AbstractDict)
         gen_R_df = generation_R(state)
         r0 = nrow(gen_R_df) > 0 ? mean(gen_R_df.R_eff) : 0.0
 
+        # Cases per generation
+        gen_counts = Dict{Int,Int}()
+        for ind in state.individuals
+            is_infected(ind) || continue
+            g = ind.generation
+            gen_counts[g] = get(gen_counts, g, 0) + 1
+        end
+        max_gen = isempty(gen_counts) ? 0 : maximum(keys(gen_counts))
+        cpg = [get(gen_counts, g, 0) for g in 0:max_gen]
+        push!(cases_per_gen_all, cpg)
+
         for w in 0:n_weeks
             push!(sim_ids, i)
             push!(weeks, w)
@@ -117,6 +129,7 @@ function run_scenarios(config::AbstractDict)
         "weekly_cases" => weekly_cases, "cumulative" => cumulative,
         "effective_r0" => eff_r0, "extinct" => extinct,
         "total_cases" => total_cases,
+        "cases_per_gen" => cases_per_gen_all,
     )
 end
 
