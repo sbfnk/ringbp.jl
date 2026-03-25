@@ -20,7 +20,7 @@ function _ringbp_sim(
 
   iso_delay = _DIST[iso_t](iso_ml, iso_sl, iso_sh, iso_sc)
   iso = Isolation(delay=iso_delay, test_sensitivity=test_sens,
-                  residual_transmission=resid_trans)
+                  post_isolation_transmission=resid_trans)
   intv = AbstractIntervention[iso]
   if traced > 0
     push!(intv, ContactTracing(
