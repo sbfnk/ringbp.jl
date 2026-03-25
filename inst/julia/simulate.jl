@@ -1,5 +1,5 @@
 function _ringbp_sim(
-    n, ic, mu, k, asymp_mu,
+    n, ic, mu, k, asymp_mu, resid_trans,
     inc_t, inc_ml, inc_sl, inc_sh, inc_sc,
     iso_t, iso_ml, iso_sl, iso_sh, iso_sc,
     alpha, prob_asymp, traced, quarantine, test_sens,
@@ -18,7 +18,8 @@ function _ringbp_sim(
     BranchingProcess(offspring, gt; latent_period=latent)
 
   iso_delay = _DIST[iso_t](iso_ml, iso_sl, iso_sh, iso_sc)
-  iso = Isolation(delay=iso_delay, test_sensitivity=test_sens)
+  iso = Isolation(delay=iso_delay, test_sensitivity=test_sens,
+                  residual_transmission=resid_trans)
   intv = AbstractIntervention[iso]
   if traced > 0
     push!(intv, ContactTracing(

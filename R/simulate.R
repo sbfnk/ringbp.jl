@@ -28,6 +28,11 @@ scenario_sim <- function(
   JuliaCall::julia_assign("_mu", offspring$community$mu)
   JuliaCall::julia_assign("_k", offspring$community$size)
   JuliaCall::julia_assign("_amu", .dist_mean(offspring$asymptomatic))
+  # Map isolated offspring to residual_transmission ratio
+  iso_mu <- .dist_mean(offspring$isolated)
+  comm_mu <- offspring$community$mu
+  resid_trans <- if (comm_mu > 0) iso_mu / comm_mu else 0.0
+  JuliaCall::julia_assign("_rt", resid_trans)
   JuliaCall::julia_assign("_inc_t", delays$incubation_period$dist)
   JuliaCall::julia_assign("_inc_ml", dp(delays$incubation_period, "meanlog"))
   JuliaCall::julia_assign("_inc_sl", dp(delays$incubation_period, "sdlog"))
@@ -50,7 +55,7 @@ scenario_sim <- function(
 
   # Call Julia (all params via assigned variables — no string interpolation)
   JuliaCall::julia_command(
-    "_r = _ringbp_sim(_n,_ic,_mu,_k,_amu,_inc_t,_inc_ml,_inc_sl,_inc_sh,_inc_sc,_iso_t,_iso_ml,_iso_sl,_iso_sh,_iso_sc,_alpha,_pa,_tr,_qu,_ts,_cc,_cd,_lp,_sd)"
+    "_r = _ringbp_sim(_n,_ic,_mu,_k,_amu,_rt,_inc_t,_inc_ml,_inc_sl,_inc_sh,_inc_sc,_iso_t,_iso_ml,_iso_sl,_iso_sh,_iso_sc,_alpha,_pa,_tr,_qu,_ts,_cc,_cd,_lp,_sd)"
   )
 
   # Pull results

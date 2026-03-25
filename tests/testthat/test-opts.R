@@ -3,10 +3,12 @@
 
 test_that("offspring_opts works with list input", {
   oo <- offspring_opts(
-    community = list(dist = "nbinom", mu = 2.5, size = 0.16)
+    community = list(dist = "nbinom", mu = 2.5, size = 0.16),
+    isolated = list(dist = "nbinom", mu = 0.5, size = 1)
   )
   expect_s3_class(oo, "ringbp_offspring_opts")
   expect_true(is.list(oo$community))
+  expect_true(is.list(oo$isolated))
   expect_true(is.list(oo$asymptomatic))
 })
 

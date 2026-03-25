@@ -3,25 +3,32 @@
 #' @param community Named list with `dist` and params (e.g.
 #'   `list(dist = "nbinom", mu = 2.5, size = 0.16)`), or a function `f(n)`
 #'   which will be approximated as negative binomial via moment matching.
+#' @param isolated Offspring for isolated cases (default: no transmission).
+#'   Mapped to `residual_transmission` on the Isolation intervention as
+#'   `isolated_mu / community_mu`.
 #' @param asymptomatic Offspring for subclinical cases (default: same as
-#'   community). Implemented via infectiousness scaling, not a separate
-#'   offspring draw.
+#'   community). Implemented via infectiousness scaling.
 #' @return A list of class `ringbp_offspring_opts`
 #' @export
 offspring_opts <- function(
     community = list(dist = "nbinom", mu = 2.5, size = 0.16),
+    isolated = list(dist = "nbinom", mu = 0, size = 1),
     asymptomatic = community
 ) {
   if (is.function(community)) {
     warning("Function-based offspring approximated as NegBin via moment matching")
     community <- .wrap_dist_func(community, "community")
   }
+  if (is.function(isolated)) {
+    warning("Function-based offspring approximated as NegBin via moment matching")
+    isolated <- .wrap_dist_func(isolated, "isolated")
+  }
   if (is.function(asymptomatic)) {
     warning("Function-based offspring approximated as NegBin via moment matching")
     asymptomatic <- .wrap_dist_func(asymptomatic, "asymptomatic")
   }
   structure(
-    list(community = community, asymptomatic = asymptomatic),
+    list(community = community, isolated = isolated, asymptomatic = asymptomatic),
     class = "ringbp_offspring_opts"
   )
 }
