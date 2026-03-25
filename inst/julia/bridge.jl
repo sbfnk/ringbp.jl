@@ -32,10 +32,23 @@ function run_scenarios(config::AbstractDict)
     mu = Float64(config["offspring_mu"])
     k = Float64(config["offspring_k"])
     offspring = mu > 0 ? NegBin(mu, k) : Poisson(0.0)
-    presymp = Float64(config["presymptomatic_fraction"])
+    alpha = Float64(config["alpha"])
     latent = Float64(get(config, "latent_period", 0.0))
 
-    gt = mu > 0 ? ringbp_generation_time(presymptomatic_fraction=presymp) : nothing
+    # Use alpha directly (computed by R's numeric optimisation) rather than
+    # recomputing from presymptomatic_fraction
+    gt = if mu > 0 && isfinite(alpha)
+        function(inc_period::Float64)
+            EpiBranch._TruncatedSkewNormal(inc_period, 2.0, alpha)
+        end
+    elseif mu > 0
+        # alpha=-Inf means no presymptomatic transmission: generation time = incubation
+        function(inc_period::Float64)
+            Dirac(inc_period)
+        end
+    else
+        nothing
+    end
     model = gt === nothing ?
         BranchingProcess(offspring) :
         BranchingProcess(offspring, gt; latent_period=latent)

@@ -27,7 +27,7 @@ scenario_sim <- function(
   JuliaCall::julia_assign("_ic", as.integer(initial_cases))
   JuliaCall::julia_assign("_mu", offspring$community$mu)
   JuliaCall::julia_assign("_k", offspring$community$size)
-  JuliaCall::julia_assign("_presymp", event_probs$presymptomatic_transmission)
+  JuliaCall::julia_assign("_alpha", event_probs$alpha)
   JuliaCall::julia_assign("_asymp", event_probs$asymptomatic)
   JuliaCall::julia_assign("_traced", event_probs$symptomatic_traced)
   JuliaCall::julia_assign("_quarantine", interventions$quarantine)
@@ -45,7 +45,7 @@ scenario_sim <- function(
       "inc_params"=>Dict("meanlog"=>%.6f,"sdlog"=>%.6f,"shape"=>%.6f,"scale"=>%.6f),
       "iso_type"=>"%s",
       "iso_params"=>Dict("meanlog"=>%.6f,"sdlog"=>%.6f,"shape"=>%.6f,"scale"=>%.6f),
-      "presymptomatic_fraction"=>_presymp, "prob_asymptomatic"=>_asymp,
+      "alpha"=>_alpha, "prob_asymptomatic"=>_asymp,
       "symptomatic_traced"=>_traced, "quarantine"=>_quarantine,
       "test_sensitivity"=>_test_sens, "cap_cases"=>_cap_cases,
       "cap_max_days"=>_cap_days, "latent_period"=>_latent, "seed"=>_seed))',
@@ -108,7 +108,8 @@ detect_extinct <- function(scenario, extinction_week = NULL) {
     } else {
       wks <- seq(min(extinction_week), max(extinction_week))
       rel <- sd[sd$week %in% wks, ]
-      extinct[i] <- nrow(rel) == 0 || all(rel$weekly_cases == 0)
+      extinct[i] <- (nrow(rel) == 0 || all(rel$weekly_cases == 0)) &&
+        total < cap
     }
   }
   data.table::data.table(sim = sims, extinct = extinct)

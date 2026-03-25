@@ -65,7 +65,7 @@ test_that("event_prob_opts computes alpha", {
 
 test_that("event_prob_opts alpha for 15% presymptomatic", {
   ep <- event_prob_opts(presymptomatic_transmission = 0.15)
-  # tan(pi * (0.5 - 0.15)) = tan(pi * 0.35) ≈ 1.963
+  # tan(pi * (0.5 - 0.15)) ≈ 1.963, matches ringbp
   expect_equal(ep$alpha, tan(pi * 0.35), tolerance = 0.001)
 })
 
