@@ -8,7 +8,8 @@
 #' @param sim Simulation options from [sim_opts()]
 #' @param seed Random seed
 #' @return A `data.table` with columns: `sim`, `week`, `weekly_cases`,
-#'   `cumulative`, `effective_r0`. Attributes: `extinct`, `cap_cases`.
+#'   `cumulative`, `effective_r0`, `cases_per_gen`. Attributes: `extinct`,
+#'   `cap_cases`.
 #' @export
 scenario_sim <- function(
     n = 100, initial_cases = 5,
@@ -21,12 +22,22 @@ scenario_sim <- function(
     v <- spec[[nm]]; if (is.null(v)) 0.0 else as.double(v)
   }
 
-  # Push parameters
+  # Push parameters via julia_assign (safe, no string interpolation)
   JuliaCall::julia_assign("_n", as.integer(n))
   JuliaCall::julia_assign("_ic", as.integer(initial_cases))
   JuliaCall::julia_assign("_mu", offspring$community$mu)
   JuliaCall::julia_assign("_k", offspring$community$size)
   JuliaCall::julia_assign("_amu", .dist_mean(offspring$asymptomatic))
+  JuliaCall::julia_assign("_inc_t", delays$incubation_period$dist)
+  JuliaCall::julia_assign("_inc_ml", dp(delays$incubation_period, "meanlog"))
+  JuliaCall::julia_assign("_inc_sl", dp(delays$incubation_period, "sdlog"))
+  JuliaCall::julia_assign("_inc_sh", dp(delays$incubation_period, "shape"))
+  JuliaCall::julia_assign("_inc_sc", dp(delays$incubation_period, "scale"))
+  JuliaCall::julia_assign("_iso_t", delays$onset_to_isolation$dist)
+  JuliaCall::julia_assign("_iso_ml", dp(delays$onset_to_isolation, "meanlog"))
+  JuliaCall::julia_assign("_iso_sl", dp(delays$onset_to_isolation, "sdlog"))
+  JuliaCall::julia_assign("_iso_sh", dp(delays$onset_to_isolation, "shape"))
+  JuliaCall::julia_assign("_iso_sc", dp(delays$onset_to_isolation, "scale"))
   JuliaCall::julia_assign("_alpha", event_probs$alpha)
   JuliaCall::julia_assign("_pa", event_probs$asymptomatic)
   JuliaCall::julia_assign("_tr", event_probs$symptomatic_traced)
@@ -37,31 +48,46 @@ scenario_sim <- function(
   JuliaCall::julia_assign("_lp", as.double(delays$latent_period))
   JuliaCall::julia_assign("_sd", as.integer(seed))
 
-  # Run Julia simulation
-  JuliaCall::julia_command(sprintf(
-    '_r = _ringbp_sim(_n,_ic,_mu,_k,_amu,"%s",%.6f,%.6f,%.6f,%.6f,"%s",%.6f,%.6f,%.6f,%.6f,_alpha,_pa,_tr,_qu,_ts,_cc,_cd,_lp,_sd)',
-    delays$incubation_period$dist,
-    dp(delays$incubation_period,"meanlog"), dp(delays$incubation_period,"sdlog"),
-    dp(delays$incubation_period,"shape"), dp(delays$incubation_period,"scale"),
-    delays$onset_to_isolation$dist,
-    dp(delays$onset_to_isolation,"meanlog"), dp(delays$onset_to_isolation,"sdlog"),
-    dp(delays$onset_to_isolation,"shape"), dp(delays$onset_to_isolation,"scale")
-  ))
+  # Call Julia (all params via assigned variables — no string interpolation)
+  JuliaCall::julia_command(
+    "_r = _ringbp_sim(_n,_ic,_mu,_k,_amu,_inc_t,_inc_ml,_inc_sl,_inc_sh,_inc_sc,_iso_t,_iso_ml,_iso_sl,_iso_sh,_iso_sc,_alpha,_pa,_tr,_qu,_ts,_cc,_cd,_lp,_sd)"
+  )
 
-  # Pull results and do weekly aggregation in R
+  # Pull results
   extinct <- as.logical(JuliaCall::julia_eval("_r.extinct"))
   total_cases <- as.integer(JuliaCall::julia_eval("_r.total_cases"))
   n_weeks <- as.integer(ceiling(sim$cap_max_days / 7))
 
   rows <- lapply(seq_len(n), function(i) {
-    times <- JuliaCall::julia_eval(sprintf("_r.infection_times[%d]", i))
-    wc <- tabulate(floor(as.double(times) / 7) + 1, nbins = n_weeks + 1)
+    times <- as.double(JuliaCall::julia_eval(sprintf("_r.infection_times[%d]", i)))
+    gens <- as.integer(JuliaCall::julia_eval(sprintf("_r.generations[%d]", i)))
+
+    # Weekly cases
+    wc <- tabulate(floor(times / 7) + 1, nbins = n_weeks + 1)
+
+    # Per-generation case counts
+    if (length(gens) > 0) {
+      gen_tab <- tabulate(gens + 1, nbins = max(gens) + 1)
+    } else {
+      gen_tab <- integer(0)
+    }
+
+    # Effective R0: mean cases per parent across generations
+    if (length(gen_tab) > 1) {
+      parents <- gen_tab[-length(gen_tab)]
+      children <- gen_tab[-1]
+      r_eff <- sum(children) / sum(parents[parents > 0])
+    } else {
+      r_eff <- 0
+    }
+
     data.table::data.table(
       sim = rep(as.integer(i), n_weeks + 1),
       week = 0:n_weeks,
       weekly_cases = as.integer(wc),
       cumulative = as.integer(cumsum(wc)),
-      effective_r0 = if (total_cases[i] > 0) total_cases[i] / initial_cases else 0
+      effective_r0 = r_eff,
+      cases_per_gen = rep(list(as.integer(gen_tab)), n_weeks + 1)
     )
   })
   dt <- data.table::rbindlist(rows)

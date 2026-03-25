@@ -1,27 +1,27 @@
 #' Create offspring distribution options
 #'
-#' @param community Named list with `dist` and params, or a function `f(n)`.
-#' @param isolated Offspring for isolated cases (default: no transmission).
-#' @param asymptomatic Offspring for subclinical cases (default: same as community).
+#' @param community Named list with `dist` and params (e.g.
+#'   `list(dist = "nbinom", mu = 2.5, size = 0.16)`), or a function `f(n)`
+#'   which will be approximated as negative binomial via moment matching.
+#' @param asymptomatic Offspring for subclinical cases (default: same as
+#'   community). Implemented via infectiousness scaling, not a separate
+#'   offspring draw.
 #' @return A list of class `ringbp_offspring_opts`
 #' @export
 offspring_opts <- function(
     community = list(dist = "nbinom", mu = 2.5, size = 0.16),
-    isolated = list(dist = "nbinom", mu = 0, size = 1),
     asymptomatic = community
 ) {
-  # Support function inputs (ringbp compatibility) by wrapping them
   if (is.function(community)) {
+    warning("Function-based offspring approximated as NegBin via moment matching")
     community <- .wrap_dist_func(community, "community")
   }
-  if (is.function(isolated)) {
-    isolated <- .wrap_dist_func(isolated, "isolated")
-  }
   if (is.function(asymptomatic)) {
+    warning("Function-based offspring approximated as NegBin via moment matching")
     asymptomatic <- .wrap_dist_func(asymptomatic, "asymptomatic")
   }
   structure(
-    list(community = community, isolated = isolated, asymptomatic = asymptomatic),
+    list(community = community, asymptomatic = asymptomatic),
     class = "ringbp_offspring_opts"
   )
 }
@@ -66,7 +66,7 @@ event_prob_opts <- function(
 ) {
   stopifnot(
     asymptomatic >= 0, asymptomatic <= 1,
-    presymptomatic_transmission > 0, presymptomatic_transmission < 1,
+    presymptomatic_transmission >= 0, presymptomatic_transmission < 1,
     symptomatic_traced >= 0, symptomatic_traced <= 1
   )
   # Compute skew-normal alpha (matching ringbp's presymptomatic_transmission_to_alpha)

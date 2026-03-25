@@ -86,7 +86,5 @@ rbindlist(sweep_results)
 | API | Native R | Same R API, Julia engine |
 | Isolation | Yes | Yes |
 | Contact tracing | Yes | Yes |
-| Ring vaccination | No (planned) | Yes (via EpiBranch.jl) |
-| Time-dependent policies | No | Yes (Scheduled wrapper) |
-| Analytical functions | No | Yes (extinction prob, fitting, etc.) |
-| Turing.jl inference | No | Yes |
+| Asymptomatic R | Separate distribution | Infectiousness scaling |
+| Offspring distributions | Any R function | NegBin, Poisson (list spec) |

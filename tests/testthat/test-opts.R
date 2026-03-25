@@ -3,27 +3,23 @@
 
 test_that("offspring_opts works with list input", {
   oo <- offspring_opts(
-    community = list(dist = "nbinom", mu = 2.5, size = 0.16),
-    isolated = list(dist = "nbinom", mu = 0, size = 1)
+    community = list(dist = "nbinom", mu = 2.5, size = 0.16)
   )
   expect_s3_class(oo, "ringbp_offspring_opts")
   expect_true(is.list(oo$community))
-  expect_true(is.list(oo$isolated))
   expect_true(is.list(oo$asymptomatic))
 })
 
 test_that("offspring_opts asymptomatic defaults to community", {
   oo <- offspring_opts(
-    community = list(dist = "nbinom", mu = 2.5, size = 0.16),
-    isolated = list(dist = "nbinom", mu = 0, size = 1)
+    community = list(dist = "nbinom", mu = 2.5, size = 0.16)
   )
   expect_identical(oo$community, oo$asymptomatic)
 })
 
 test_that("offspring_opts wraps function inputs", {
   oo <- offspring_opts(
-    community = function(n) rnbinom(n, mu = 2, size = 0.5),
-    isolated = function(n) rnbinom(n, mu = 0, size = 1)
+    community = function(n) rnbinom(n, mu = 2, size = 0.5)
   )
   expect_s3_class(oo, "ringbp_offspring_opts")
   expect_true(is.list(oo$community))
