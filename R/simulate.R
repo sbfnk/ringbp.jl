@@ -23,40 +23,33 @@ scenario_sim <- function(
   .validate_dist(delays$incubation_period)
   .validate_dist(delays$onset_to_isolation)
 
-  iso_mu <- .dist_mean(offspring$isolated)
   comm_mu <- offspring$community$mu
-  resid_trans <- if (comm_mu > 0) iso_mu / comm_mu else 0.0
+  iso_mu <- .dist_mean(offspring$isolated)
 
-  # Build named distribution parameter lists for Julia
-  inc_args <- .dist_julia_args(delays$incubation_period, "inc")
-  iso_args <- .dist_julia_args(delays$onset_to_isolation, "iso")
+  # Strip 'dist' key to get just the numeric parameters
+  inc_params <- delays$incubation_period[names(delays$incubation_period) != "dist"]
+  iso_params <- delays$onset_to_isolation[names(delays$onset_to_isolation) != "dist"]
 
-  # Call Julia directly with named arguments — no global namespace pollution
-  args <- c(
-    list(
-      n = as.integer(n),
-      ic = as.integer(initial_cases),
-      mu = as.double(comm_mu),
-      k = as.double(offspring$community$size),
-      asymp_mu = as.double(.dist_mean(offspring$asymptomatic)),
-      resid_trans = as.double(resid_trans)
-    ),
-    inc_args,
-    iso_args,
-    list(
-      alpha = as.double(event_probs$alpha),
-      prob_asymp = as.double(event_probs$asymptomatic),
-      traced = as.double(event_probs$symptomatic_traced),
-      quarantine = as.logical(interventions$quarantine),
-      test_sens = as.double(interventions$test_sensitivity),
-      cap_cases = as.integer(sim$cap_cases),
-      cap_days = as.double(sim$cap_max_days),
-      latent = as.double(delays$latent_period),
-      seed = as.integer(seed),
-      need_return = "Julia"
-    )
+  JuliaCall::julia_call("_ringbp_sim",
+    as.integer(n),
+    as.integer(initial_cases),
+    as.double(comm_mu),
+    as.double(offspring$community$size),
+    as.double(.dist_mean(offspring$asymptomatic)),
+    as.double(if (comm_mu > 0) iso_mu / comm_mu else 0.0),
+    delays$incubation_period$dist, inc_params,
+    delays$onset_to_isolation$dist, iso_params,
+    as.double(event_probs$alpha),
+    as.double(event_probs$asymptomatic),
+    as.double(event_probs$symptomatic_traced),
+    as.logical(interventions$quarantine),
+    as.double(interventions$test_sensitivity),
+    as.integer(sim$cap_cases),
+    as.double(sim$cap_max_days),
+    as.double(delays$latent_period),
+    as.integer(seed),
+    need_return = "Julia"
   )
-  do.call(JuliaCall::julia_call, c(list("_ringbp_sim"), args))
 
   # Pull results from the Julia-side 'ans' variable
   extinct <- as.logical(JuliaCall::julia_eval("ans.extinct"))
@@ -158,8 +151,8 @@ detect_extinct <- function(scenario, extinction_week = NULL) {
 #' @param seed Random seed for reproducibility (default: random)
 #' @export
 incubation_to_generation_time <- function(
-    symptom_onset_time, exposure_time, alpha, latent_period = 0,
-    seed = NULL
+    symptom_onset_time, exposure_time = rep(0, length(symptom_onset_time)),
+    alpha, latent_period = 0, seed = NULL
 ) {
   .ensure_julia()
   rng_seed <- if (!is.null(seed)) {
@@ -209,22 +202,4 @@ incubation_to_generation_time <- function(
     stop("Distribution '", spec$dist, "' requires: ",
          paste(missing, collapse = ", "))
   }
-}
-
-#' Build prefixed named argument list for passing distribution params to Julia
-#' @param spec Distribution spec list (with `dist` and named params)
-#' @param prefix "inc" or "iso"
-#' @return Named list of doubles with prefixed keys
-#' @noRd
-.dist_julia_args <- function(spec, prefix) {
-  all_param_names <- c("meanlog", "sdlog", "shape", "scale",
-                       "mu", "size", "lambda", "rate")
-  args <- list()
-  args[[paste0(prefix, "_type")]] <- spec$dist
-  for (p in all_param_names) {
-    key <- paste0(prefix, "_", p)
-    val <- spec[[p]]
-    args[[key]] <- as.double(if (!is.null(val)) val else 0)
-  }
-  args
 }

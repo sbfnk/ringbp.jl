@@ -23,7 +23,7 @@ setup_ringbp <- function(install = TRUE) {
   # Load Julia bridge files one at a time
   # (include() has world-age issues; large julia_eval() crashes;
   # loading each file separately works)
-  julia_dir <- system.file("julia", package = "ringbp.jl")
+  julia_dir <- system.file("julia", package = "ringbp")
   for (f in c("dist_lookup.jl", "simulate.jl", "generation_time.jl")) {
     path <- file.path(julia_dir, f)
     if (file.exists(path)) {
@@ -33,7 +33,7 @@ setup_ringbp <- function(install = TRUE) {
   }
 
   .ringbp_env$julia_initialised <- TRUE
-  message("ringbp.jl ready")
+  message("ringbp ready")
   invisible(NULL)
 }
 

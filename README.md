@@ -1,4 +1,4 @@
-# ringbp.jl
+# ringbp
 
 R package providing the [ringbp](https://github.com/epiforecasts/ringbp) API for simulating branching process outbreaks with interventions, powered by the [EpiBranch.jl](https://github.com/epiforecasts/EpiBranch.jl) Julia simulation engine.
 
@@ -18,13 +18,13 @@ Then install the R package:
 
 ```r
 # install.packages("remotes")
-remotes::install_github("epiforecasts/ringbp.jl")
+remotes::install_github("epiforecasts/ringbp")
 ```
 
 ## Quick start
 
 ```r
-library(ringbp.jl)
+library(ringbp)
 
 # First call initialises Julia (takes ~30s, subsequent calls are fast)
 results <- scenario_sim(
@@ -78,10 +78,10 @@ sweep_results <- lapply(seq_len(nrow(scenarios)), function(i) {
 rbindlist(sweep_results)
 ```
 
-## Comparison with ringbp
+## Comparison with ringbp (R)
 
-| Feature | ringbp | ringbp.jl |
-|---------|--------|-----------|
+| Feature | ringbp (R) | ringbp (Julia) |
+|---------|------------|----------------|
 | Simulation speed | 1x | 10-20x |
 | API | Native R | Same R API, Julia engine |
 | Isolation | Yes | Yes |

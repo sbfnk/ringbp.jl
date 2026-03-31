@@ -1,15 +1,18 @@
-const _DIST_BUILDERS = Dict(
-  "nbinom"  => (params) -> params[:mu] > 0 ? NegBin(params[:mu], params[:size]) : Poisson(0.0),
-  "pois"    => (params) -> Poisson(params[:lambda]),
-  "weibull" => (params) -> Weibull(params[:shape], params[:scale]),
-  "lnorm"   => (params) -> LogNormal(params[:meanlog], params[:sdlog]),
-  "gamma"   => (params) -> Gamma(params[:shape], params[:scale]),
-  "exp"     => (params) -> Exponential(1.0 / params[:rate]),
-)
-
-function _make_dist(type::String; meanlog=0.0, sdlog=0.0, shape=0.0, scale=0.0,
-                    mu=0.0, size=0.0, lambda=0.0, rate=0.0)
-  params = Dict(:meanlog=>meanlog, :sdlog=>sdlog, :shape=>shape, :scale=>scale,
-                :mu=>mu, :size=>size, :lambda=>lambda, :rate=>rate)
-  _DIST_BUILDERS[type](params)
+function _make_dist(type::String, params::AbstractDict)
+  s = Dict(Symbol(k) => v for (k, v) in params)
+  if type == "nbinom"
+    s[:mu] > 0 ? NegBin(s[:mu], s[:size]) : Poisson(0.0)
+  elseif type == "pois"
+    Poisson(s[:lambda])
+  elseif type == "weibull"
+    Weibull(s[:shape], s[:scale])
+  elseif type == "lnorm"
+    LogNormal(s[:meanlog], s[:sdlog])
+  elseif type == "gamma"
+    Gamma(s[:shape], s[:scale])
+  elseif type == "exp"
+    Exponential(1.0 / s[:rate])
+  else
+    error("Unknown distribution type: $type")
+  end
 end
