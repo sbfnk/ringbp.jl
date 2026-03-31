@@ -18,7 +18,7 @@ setup_ringbp <- function(install = TRUE) {
   } else {
     JuliaCall::julia_eval("using EpiBranch")
   }
-  JuliaCall::julia_eval("using Distributions, Random, DataFrames")
+  JuliaCall::julia_eval("using Distributions, Random")
 
   # Load Julia bridge files one at a time
   # (include() has world-age issues; large julia_eval() crashes;

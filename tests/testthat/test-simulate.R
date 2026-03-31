@@ -88,7 +88,8 @@ test_that("incubation_to_generation_time works", {
   gt <- incubation_to_generation_time(
     symptom_onset_time = 1:5,
     exposure_time = rep(0, 5),
-    alpha = 2
+    alpha = 2,
+    seed = 42
   )
   expect_length(gt, 5)
   expect_type(gt, "double")
@@ -103,7 +104,8 @@ test_that("incubation_to_generation_time respects latent_period", {
     symptom_onset_time = 1:5,
     exposure_time = rep(0, 5),
     alpha = 2,
-    latent_period = lp
+    latent_period = lp,
+    seed = 42
   )
   expect_true(all(gt >= lp))
 })
@@ -111,14 +113,94 @@ test_that("incubation_to_generation_time respects latent_period", {
 test_that("incubation_to_generation_time alpha skewness", {
 
   # Positive alpha = right skew (mean > median)
-  gt_right <- incubation_to_generation_time(rep(100, 10000), rep(0, 10000), alpha = 10)
+  gt_right <- incubation_to_generation_time(rep(100, 10000), rep(0, 10000),
+    alpha = 10, seed = 1)
   expect_gt(mean(gt_right), median(gt_right))
 
   # Negative alpha = left skew (mean < median)
-  gt_left <- incubation_to_generation_time(rep(100, 10000), rep(0, 10000), alpha = -10)
+  gt_left <- incubation_to_generation_time(rep(100, 10000), rep(0, 10000),
+    alpha = -10, seed = 2)
   expect_lt(mean(gt_left), median(gt_left))
 
   # Zero alpha = symmetric (mean ≈ median)
-  gt_sym <- incubation_to_generation_time(rep(100, 10000), rep(0, 10000), alpha = 0)
+  gt_sym <- incubation_to_generation_time(rep(100, 10000), rep(0, 10000),
+    alpha = 0, seed = 3)
   expect_equal(mean(gt_sym), median(gt_sym), tolerance = 0.1)
+})
+
+test_that("incubation_to_generation_time is reproducible with seed", {
+  gt1 <- incubation_to_generation_time(1:5, rep(0, 5), alpha = 2, seed = 42)
+  gt2 <- incubation_to_generation_time(1:5, rep(0, 5), alpha = 2, seed = 42)
+  expect_identical(gt1, gt2)
+})
+
+test_that("scenario_sim with contact tracing runs", {
+  res <- scenario_sim(
+    n = 3, initial_cases = 5, seed = 42,
+    offspring = offspring_opts(
+      community = list(dist = "nbinom", mu = 2.5, size = 0.16)
+    ),
+    event_probs = event_prob_opts(symptomatic_traced = 0.5),
+    sim = sim_opts(cap_max_days = 50, cap_cases = 500)
+  )
+  expect_s3_class(res, "data.table")
+  expect_identical(sort(unique(res$sim)), 1:3)
+})
+
+test_that("scenario_sim with quarantine runs", {
+  res <- scenario_sim(
+    n = 3, initial_cases = 5, seed = 42,
+    offspring = offspring_opts(
+      community = list(dist = "nbinom", mu = 2.5, size = 0.16)
+    ),
+    event_probs = event_prob_opts(symptomatic_traced = 0.5),
+    interventions = intervention_opts(quarantine = TRUE),
+    sim = sim_opts(cap_max_days = 50, cap_cases = 500)
+  )
+  expect_s3_class(res, "data.table")
+})
+
+test_that("scenario_sim with reduced test sensitivity runs", {
+  res <- scenario_sim(
+    n = 3, initial_cases = 5, seed = 42,
+    offspring = offspring_opts(
+      community = list(dist = "nbinom", mu = 2.5, size = 0.16)
+    ),
+    interventions = intervention_opts(test_sensitivity = 0.7),
+    sim = sim_opts(cap_max_days = 50, cap_cases = 500)
+  )
+  expect_s3_class(res, "data.table")
+})
+
+test_that("scenario_sim with asymptomatic scaling runs", {
+  res <- scenario_sim(
+    n = 3, initial_cases = 5, seed = 42,
+    offspring = offspring_opts(
+      community = list(dist = "nbinom", mu = 2.5, size = 0.16),
+      asymptomatic = list(dist = "nbinom", mu = 1.0, size = 0.16)
+    ),
+    event_probs = event_prob_opts(asymptomatic = 0.3),
+    sim = sim_opts(cap_max_days = 50, cap_cases = 500)
+  )
+  expect_s3_class(res, "data.table")
+})
+
+test_that("scenario_sim with all interventions combined", {
+  res <- scenario_sim(
+    n = 3, initial_cases = 5, seed = 42,
+    offspring = offspring_opts(
+      community = list(dist = "nbinom", mu = 2.5, size = 0.16),
+      isolated = list(dist = "nbinom", mu = 0.5, size = 1),
+      asymptomatic = list(dist = "nbinom", mu = 1.0, size = 0.16)
+    ),
+    event_probs = event_prob_opts(
+      asymptomatic = 0.3,
+      symptomatic_traced = 0.5,
+      presymptomatic_transmission = 0.2
+    ),
+    interventions = intervention_opts(quarantine = TRUE, test_sensitivity = 0.8),
+    sim = sim_opts(cap_max_days = 50, cap_cases = 500)
+  )
+  expect_s3_class(res, "data.table")
+  expect_true(!is.null(attr(res, "extinct")))
 })

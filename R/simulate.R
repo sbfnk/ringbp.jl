@@ -18,68 +18,57 @@ scenario_sim <- function(
     sim = sim_opts(), seed = sample.int(.Machine$integer.max, 1)
 ) {
   .ensure_julia()
-  dp <- function(spec, nm) {
-    v <- spec[[nm]]; if (is.null(v)) 0.0 else as.double(v)
-  }
 
   # Validate distribution specs
   .validate_dist(delays$incubation_period)
   .validate_dist(delays$onset_to_isolation)
 
-  # Offspring parameters
-  JuliaCall::julia_assign("_n", as.integer(n))
-  JuliaCall::julia_assign("_ic", as.integer(initial_cases))
-  JuliaCall::julia_assign("_mu", offspring$community$mu)
-  JuliaCall::julia_assign("_k", offspring$community$size)
-  JuliaCall::julia_assign("_amu", .dist_mean(offspring$asymptomatic))
   iso_mu <- .dist_mean(offspring$isolated)
   comm_mu <- offspring$community$mu
-  JuliaCall::julia_assign("_rt", if (comm_mu > 0) iso_mu / comm_mu else 0.0)
+  resid_trans <- if (comm_mu > 0) iso_mu / comm_mu else 0.0
 
-  # Incubation period distribution
-  JuliaCall::julia_assign("_inc_t", delays$incubation_period$dist)
-  JuliaCall::julia_assign("_inc_ml", dp(delays$incubation_period, "meanlog"))
-  JuliaCall::julia_assign("_inc_sl", dp(delays$incubation_period, "sdlog"))
-  JuliaCall::julia_assign("_inc_sh", dp(delays$incubation_period, "shape"))
-  JuliaCall::julia_assign("_inc_sc", dp(delays$incubation_period, "scale"))
+  # Build named distribution parameter lists for Julia
+  inc_args <- .dist_julia_args(delays$incubation_period, "inc")
+  iso_args <- .dist_julia_args(delays$onset_to_isolation, "iso")
 
-  # Onset-to-isolation delay distribution
-  JuliaCall::julia_assign("_iso_t", delays$onset_to_isolation$dist)
-  JuliaCall::julia_assign("_iso_ml", dp(delays$onset_to_isolation, "meanlog"))
-  JuliaCall::julia_assign("_iso_sl", dp(delays$onset_to_isolation, "sdlog"))
-  JuliaCall::julia_assign("_iso_sh", dp(delays$onset_to_isolation, "shape"))
-  JuliaCall::julia_assign("_iso_sc", dp(delays$onset_to_isolation, "scale"))
+  # Call Julia directly with named arguments — no global namespace pollution
+  args <- c(
+    list(
+      n = as.integer(n),
+      ic = as.integer(initial_cases),
+      mu = as.double(comm_mu),
+      k = as.double(offspring$community$size),
+      asymp_mu = as.double(.dist_mean(offspring$asymptomatic)),
+      resid_trans = as.double(resid_trans)
+    ),
+    inc_args,
+    iso_args,
+    list(
+      alpha = as.double(event_probs$alpha),
+      prob_asymp = as.double(event_probs$asymptomatic),
+      traced = as.double(event_probs$symptomatic_traced),
+      quarantine = as.logical(interventions$quarantine),
+      test_sens = as.double(interventions$test_sensitivity),
+      cap_cases = as.integer(sim$cap_cases),
+      cap_days = as.double(sim$cap_max_days),
+      latent = as.double(delays$latent_period),
+      seed = as.integer(seed),
+      need_return = "Julia"
+    )
+  )
+  do.call(JuliaCall::julia_call, c(list("_ringbp_sim"), args))
 
-  # Event probabilities and interventions
-  JuliaCall::julia_assign("_alpha", event_probs$alpha)
-  JuliaCall::julia_assign("_pa", event_probs$asymptomatic)
-  JuliaCall::julia_assign("_tr", event_probs$symptomatic_traced)
-  JuliaCall::julia_assign("_qu", interventions$quarantine)
-  JuliaCall::julia_assign("_ts", interventions$test_sensitivity)
-
-  # Simulation control
-  JuliaCall::julia_assign("_cc", as.integer(sim$cap_cases))
-  JuliaCall::julia_assign("_cd", as.double(sim$cap_max_days))
-  JuliaCall::julia_assign("_lp", as.double(delays$latent_period))
-  JuliaCall::julia_assign("_sd", as.integer(seed))
-
-  # Run simulation in Julia
-  JuliaCall::julia_command(paste0(
-    "_r = _ringbp_sim(",
-    "_n,_ic,_mu,_k,_amu,_rt,",
-    "_inc_t,_inc_ml,_inc_sl,_inc_sh,_inc_sc,",
-    "_iso_t,_iso_ml,_iso_sl,_iso_sh,_iso_sc,",
-    "_alpha,_pa,_tr,_qu,_ts,_cc,_cd,_lp,_sd)"
-  ))
-
-  # Pull results
-  extinct <- as.logical(JuliaCall::julia_eval("_r.extinct"))
-  total_cases <- as.integer(JuliaCall::julia_eval("_r.total_cases"))
+  # Pull results from the Julia-side 'ans' variable
+  extinct <- as.logical(JuliaCall::julia_eval("ans.extinct"))
   n_weeks <- as.integer(ceiling(sim$cap_max_days / 7))
 
   rows <- lapply(seq_len(n), function(i) {
-    times <- as.double(JuliaCall::julia_eval(sprintf("_r.infection_times[%d]", i)))
-    gens <- as.integer(JuliaCall::julia_eval(sprintf("_r.generations[%d]", i)))
+    times <- as.double(
+      JuliaCall::julia_eval(sprintf("ans.infection_times[%d]", i))
+    )
+    gens <- as.integer(
+      JuliaCall::julia_eval(sprintf("ans.generations[%d]", i))
+    )
 
     # Weekly cases
     wc <- tabulate(floor(times / 7) + 1, nbins = n_weeks + 1)
@@ -91,7 +80,8 @@ scenario_sim <- function(
       gen_tab <- integer(0)
     }
 
-    # Effective R0: mean cases per parent across generations
+    # Effective R: ratio of total offspring to total parents across all
+    # generations in this simulation (a single summary value, not time-varying)
     if (length(gen_tab) > 1) {
       parents <- gen_tab[-length(gen_tab)]
       children <- gen_tab[-1]
@@ -113,7 +103,7 @@ scenario_sim <- function(
   attr(dt, "cap_cases") <- sim$cap_cases
   attr(dt, "extinct") <- extinct
 
-  JuliaCall::julia_command("_r = nothing")
+  JuliaCall::julia_command("ans = nothing")
   dt
 }
 
@@ -149,7 +139,12 @@ detect_extinct <- function(scenario, extinction_week = NULL) {
       extinct[i] <- FALSE
     } else if (is.null(extinction_week)) {
       ae <- attr(scenario, "extinct")
-      extinct[i] <- if (!is.null(ae)) ae[i] else sd$weekly_cases[nrow(sd)] == 0
+      if (!is.null(ae)) {
+        extinct[i] <- ae[i]
+      } else {
+        # Fallback: extinct if no cases in any week after the first
+        extinct[i] <- nrow(sd) <= 1 || all(sd$weekly_cases[-1] == 0)
+      }
     } else {
       wks <- seq(min(extinction_week), max(extinction_week))
       rel <- sd[sd$week %in% wks, ]
@@ -160,16 +155,25 @@ detect_extinct <- function(scenario, extinction_week = NULL) {
   data.table::data.table(sim = sims, extinct = extinct)
 }
 
+#' @param seed Random seed for reproducibility (default: random)
 #' @export
 incubation_to_generation_time <- function(
-    symptom_onset_time, exposure_time, alpha, latent_period = 0
+    symptom_onset_time, exposure_time, alpha, latent_period = 0,
+    seed = NULL
 ) {
   .ensure_julia()
-  JuliaCall::julia_assign("_sot", as.double(symptom_onset_time))
-  JuliaCall::julia_assign("_et", as.double(exposure_time))
-  JuliaCall::julia_assign("_a", as.double(alpha))
-  JuliaCall::julia_assign("_lp2", as.double(latent_period))
-  as.double(JuliaCall::julia_eval("_incub_to_gt(_sot, _et, _a, _lp2)"))
+  rng_seed <- if (!is.null(seed)) {
+    as.integer(seed)
+  } else {
+    as.integer(sample.int(.Machine$integer.max, 1))
+  }
+  JuliaCall::julia_call("_incub_to_gt",
+    as.double(symptom_onset_time),
+    as.double(exposure_time),
+    as.double(alpha),
+    as.double(latent_period),
+    rng_seed
+  )
 }
 
 # ── Internal ─────────────────────────────────────────────────────────
@@ -181,7 +185,7 @@ incubation_to_generation_time <- function(
     gamma = spec$shape * spec$scale,
     lnorm = exp(spec$meanlog + spec$sdlog^2 / 2),
     weibull = spec$scale * gamma(1 + 1 / spec$shape),
-    exp = 1 / spec$shape,
+    exp = 1 / spec$rate,
     stop("Unknown distribution: ", spec$dist)
   )
 }
@@ -205,4 +209,22 @@ incubation_to_generation_time <- function(
     stop("Distribution '", spec$dist, "' requires: ",
          paste(missing, collapse = ", "))
   }
+}
+
+#' Build prefixed named argument list for passing distribution params to Julia
+#' @param spec Distribution spec list (with `dist` and named params)
+#' @param prefix "inc" or "iso"
+#' @return Named list of doubles with prefixed keys
+#' @noRd
+.dist_julia_args <- function(spec, prefix) {
+  all_param_names <- c("meanlog", "sdlog", "shape", "scale",
+                       "mu", "size", "lambda", "rate")
+  args <- list()
+  args[[paste0(prefix, "_type")]] <- spec$dist
+  for (p in all_param_names) {
+    key <- paste0(prefix, "_", p)
+    val <- spec[[p]]
+    args[[key]] <- as.double(if (!is.null(val)) val else 0)
+  }
+  args
 }
