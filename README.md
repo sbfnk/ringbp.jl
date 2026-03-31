@@ -4,7 +4,7 @@ R package providing the [ringbp](https://github.com/epiforecasts/ringbp) API for
 
 ## Why?
 
-The Julia simulation engine is 10-20x faster than the R implementation. This package lets you use the familiar ringbp interface from R while benefiting from Julia's performance — especially useful for large parameter sweeps.
+This package explores using Julia as a simulation backend for the ringbp interface. Julia can offer significant performance advantages for computationally intensive simulations, which is particularly relevant for large parameter sweeps. The familiar ringbp API is preserved so that existing workflows carry over.
 
 ## Installation
 
@@ -18,7 +18,7 @@ Then install the R package:
 
 ```r
 # install.packages("remotes")
-remotes::install_github("epiforecasts/ringbp")
+remotes::install_github("sbfnk/ringbp")
 ```
 
 ## Quick start
@@ -82,7 +82,7 @@ rbindlist(sweep_results)
 
 | Feature | ringbp (R) | ringbp (Julia) |
 |---------|------------|----------------|
-| Simulation speed | 1x | 10-20x |
+| Simulation speed | Baseline | Potentially faster (Julia JIT) |
 | API | Native R | Same R API, Julia engine |
 | Isolation | Yes | Yes |
 | Contact tracing | Yes | Yes |
