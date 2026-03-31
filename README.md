@@ -87,4 +87,4 @@ rbindlist(sweep_results)
 | Isolation | Yes | Yes |
 | Contact tracing | Yes | Yes |
 | Asymptomatic R | Separate distribution | Infectiousness scaling |
-| Offspring distributions | Any R function | NegBin, Poisson (list spec) |
+| Offspring distributions | Any R function | Any supported distribution (list spec) |

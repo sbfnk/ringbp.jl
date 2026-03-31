@@ -20,25 +20,26 @@ scenario_sim <- function(
   .ensure_julia()
 
   # Validate distribution specs
+  .validate_dist(offspring$community)
+  .validate_dist(offspring$asymptomatic)
   .validate_dist(delays$incubation_period)
   .validate_dist(delays$onset_to_isolation)
 
-  comm_mu <- offspring$community$mu
-  iso_mu <- .dist_mean(offspring$isolated)
+  comm_mean <- .dist_mean(offspring$community)
+  iso_mean <- .dist_mean(offspring$isolated)
+  resid_trans <- if (comm_mean > 0) iso_mean / comm_mean else 0.0
 
   # Strip 'dist' key to get just the numeric parameters
-  inc_params <- delays$incubation_period[names(delays$incubation_period) != "dist"]
-  iso_params <- delays$onset_to_isolation[names(delays$onset_to_isolation) != "dist"]
+  .dp <- function(spec) spec[names(spec) != "dist"]
 
-  JuliaCall::julia_call("_ringbp_sim",
+  r <- JuliaCall::julia_call("_ringbp_sim",
     as.integer(n),
     as.integer(initial_cases),
-    as.double(comm_mu),
-    as.double(offspring$community$size),
-    as.double(.dist_mean(offspring$asymptomatic)),
-    as.double(if (comm_mu > 0) iso_mu / comm_mu else 0.0),
-    delays$incubation_period$dist, inc_params,
-    delays$onset_to_isolation$dist, iso_params,
+    offspring$community$dist, .dp(offspring$community),
+    offspring$asymptomatic$dist, .dp(offspring$asymptomatic),
+    as.double(resid_trans),
+    delays$incubation_period$dist, .dp(delays$incubation_period),
+    delays$onset_to_isolation$dist, .dp(delays$onset_to_isolation),
     as.double(event_probs$alpha),
     as.double(event_probs$asymptomatic),
     as.double(event_probs$symptomatic_traced),
@@ -47,21 +48,15 @@ scenario_sim <- function(
     as.integer(sim$cap_cases),
     as.double(sim$cap_max_days),
     as.double(delays$latent_period),
-    as.integer(seed),
-    need_return = "Julia"
+    as.integer(seed)
   )
 
-  # Pull results from the Julia-side 'ans' variable
-  extinct <- as.logical(JuliaCall::julia_eval("ans.extinct"))
+  extinct <- as.logical(r$extinct)
   n_weeks <- as.integer(ceiling(sim$cap_max_days / 7))
 
   rows <- lapply(seq_len(n), function(i) {
-    times <- as.double(
-      JuliaCall::julia_eval(sprintf("ans.infection_times[%d]", i))
-    )
-    gens <- as.integer(
-      JuliaCall::julia_eval(sprintf("ans.generations[%d]", i))
-    )
+    times <- as.double(r$infection_times[[i]])
+    gens <- as.integer(r$generations[[i]])
 
     # Weekly cases
     wc <- tabulate(floor(times / 7) + 1, nbins = n_weeks + 1)
@@ -95,8 +90,6 @@ scenario_sim <- function(
   dt <- data.table::rbindlist(rows)
   attr(dt, "cap_cases") <- sim$cap_cases
   attr(dt, "extinct") <- extinct
-
-  JuliaCall::julia_command("ans = nothing")
   dt
 }
 

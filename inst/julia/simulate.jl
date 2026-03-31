@@ -1,20 +1,36 @@
-function _ringbp_sim(n, ic, mu, k, asymp_mu, resid_trans,
+function _ringbp_sim(n, ic, off_type, off_params, asymp_type, asymp_params, resid_trans,
     inc_type, inc_params, iso_type, iso_params,
     alpha, prob_asymp, traced, quarantine, test_sens,
     cap_cases, cap_days, latent, seed)
 
-  offspring = mu > 0 ? NegBin(mu, k) : Poisson(0.0)
+  comm_dist = _make_dist(off_type, off_params)
+  asymp_dist = _make_dist(asymp_type, asymp_params)
+
+  # Use function-based offspring if asymptomatic distribution differs
+  offspring = if comm_dist == asymp_dist
+    comm_dist
+  else
+    (rng, ind) -> is_asymptomatic(ind) ? rand(rng, asymp_dist) : rand(rng, comm_dist)
+  end
+
+  off_mean = Distributions.mean(comm_dist)
 
   # Generation time: skew-normal centred on incubation period (omega=2, matching ringbp)
-  gt = if mu > 0 && isfinite(alpha)
+  gt = if off_mean > 0 && isfinite(alpha)
     (ip::Float64) -> EpiBranch._TruncatedSkewNormal(ip, 2.0, alpha)
   else
     nothing
   end
 
-  model = gt === nothing ?
-    BranchingProcess(offspring) :
+  model = if offspring isa Distribution && gt === nothing
+    BranchingProcess(offspring)
+  elseif offspring isa Distribution
     BranchingProcess(offspring, gt; latent_period=latent)
+  else
+    # Function-based offspring requires gt and n_types
+    gt_fn = gt === nothing ? (ip::Float64) -> ip : gt
+    BranchingProcess(offspring, gt_fn; n_types=1, latent_period=latent)
+  end
 
   iso_delay = _make_dist(iso_type, iso_params)
   iso = Isolation(delay=iso_delay, test_sensitivity=test_sens,
@@ -27,17 +43,7 @@ function _ringbp_sim(n, ic, mu, k, asymp_mu, resid_trans,
   end
 
   inc_dist = _make_dist(inc_type, inc_params)
-  ascale = mu > 0 ? asymp_mu / mu : 1.0
   cbase = Disease(incubation_period=inc_dist, prob_asymptomatic=prob_asymp)
-  # Asymptomatic cases transmit at reduced rate via infectiousness scaling
-  case_attributes = if ascale == 1.0
-    cbase
-  else
-    (rng, ind) -> begin
-      cbase(rng, ind)
-      is_asymptomatic(ind) && (ind.infectiousness *= ascale)
-    end
-  end
 
   ext = Bool[]
   tot = Int[]
@@ -46,7 +52,7 @@ function _ringbp_sim(n, ic, mu, k, asymp_mu, resid_trans,
 
   for i in 1:n
     st = simulate(model;
-      interventions=intv, attributes=case_attributes,
+      interventions=intv, attributes=cbase,
       sim_opts=SimOpts(max_cases=cap_cases, max_time=cap_days, n_initial=ic),
       rng=Random.Xoshiro(seed + i))
     push!(ext, st.extinct)
