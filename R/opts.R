@@ -27,6 +27,15 @@ offspring_opts <- function(
     warning("Function-based offspring approximated as NegBin via moment matching")
     asymptomatic <- .wrap_dist_func(asymptomatic, "asymptomatic")
   }
+  # Offspring distributions must be discrete (produce integer counts)
+  discrete_dists <- c("nbinom", "pois")
+  for (nm in c("community", "isolated", "asymptomatic")) {
+    spec <- get(nm)
+    if (!is.null(spec$dist) && !(spec$dist %in% discrete_dists)) {
+      stop("Offspring distribution '", nm, "' must be discrete (nbinom or pois), ",
+           "got '", spec$dist, "'")
+    }
+  }
   structure(
     list(community = community, isolated = isolated, asymptomatic = asymptomatic),
     class = "ringbp_offspring_opts"
