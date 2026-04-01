@@ -3,7 +3,3 @@ function _jl_dist(type::String, args)
   T = getfield(mod, Symbol(type))
   T(args...)
 end
-
-function _jl_dist_mean(type::String, args)
-  Distributions.mean(_jl_dist(type, args))
-end

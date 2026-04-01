@@ -24,16 +24,12 @@ scenario_sim <- function(
   inc <- .normalise_dist(delays$incubation_period)
   iso <- .normalise_dist(delays$onset_to_isolation)
 
-  comm_mean <- .dist_mean(offspring$community)
-  iso_mean <- .dist_mean(offspring$isolated)
-  resid_trans <- if (comm_mean > 0) iso_mean / comm_mean else 0.0
-
   r <- JuliaCall::julia_call("_ringbp_sim",
     as.integer(n),
     as.integer(initial_cases),
     comm$type, comm$args,
     asymp$type, asymp$args,
-    as.double(resid_trans),
+    as.double(interventions$post_isolation_transmission),
     inc$type, inc$args,
     iso$type, iso$args,
     as.double(event_probs$alpha),

@@ -181,7 +181,6 @@ test_that("scenario_sim with all interventions combined", {
     n = 3, initial_cases = 5, seed = 42,
     offspring = offspring_opts(
       community = list(dist = "NegBin", 2.5, 0.16),
-      isolated = list(dist = "NegBin", 0.5, 1),
       asymptomatic = list(dist = "NegBin", 1.0, 0.16)
     ),
     event_probs = event_prob_opts(
@@ -189,7 +188,10 @@ test_that("scenario_sim with all interventions combined", {
       symptomatic_traced = 0.5,
       presymptomatic_transmission = 0.2
     ),
-    interventions = intervention_opts(quarantine = TRUE, test_sensitivity = 0.8),
+    interventions = intervention_opts(
+      quarantine = TRUE, test_sensitivity = 0.8,
+      post_isolation_transmission = 0.1
+    ),
     sim = sim_opts(cap_max_days = 50, cap_cases = 500)
   )
   expect_s3_class(res, "data.table")

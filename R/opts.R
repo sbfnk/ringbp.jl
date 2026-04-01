@@ -3,20 +3,16 @@
 #' @param community Distribution spec: `list(dist = "NegBin", 2.5, 0.16)`.
 #'   Uses Julia/Distributions.jl names and positional params. R-style aliases
 #'   (nbinom, pois) are also accepted.
-#' @param isolated Offspring for isolated cases (default: no transmission).
-#'   Mapped to `post_isolation_transmission` on the Isolation intervention as
-#'   `isolated_mean / community_mean`.
 #' @param asymptomatic Offspring for subclinical cases (default: same as
 #'   community). Uses a separate offspring distribution per individual.
 #' @return A list of class `ringbp_offspring_opts`
 #' @export
 offspring_opts <- function(
     community = list(dist = "NegBin", 2.5, 0.16),
-    isolated = list(dist = "Poisson", 0),
     asymptomatic = community
 ) {
   structure(
-    list(community = community, isolated = isolated, asymptomatic = asymptomatic),
+    list(community = community, asymptomatic = asymptomatic),
     class = "ringbp_offspring_opts"
   )
 }
@@ -83,12 +79,20 @@ event_prob_opts <- function(
 #'
 #' @param quarantine If TRUE, traced contacts isolated before symptom onset
 #' @param test_sensitivity Probability symptomatic individual tests positive
+#' @param post_isolation_transmission Probability that a contact exposed after
+#'   the infector's isolation still gets infected (0-1, default 0)
 #' @return A list of class `ringbp_intervention_opts`
 #' @export
-intervention_opts <- function(quarantine = FALSE, test_sensitivity = 1) {
-  stopifnot(is.logical(quarantine), test_sensitivity >= 0, test_sensitivity <= 1)
+intervention_opts <- function(quarantine = FALSE, test_sensitivity = 1,
+                              post_isolation_transmission = 0) {
+  stopifnot(
+    is.logical(quarantine),
+    test_sensitivity >= 0, test_sensitivity <= 1,
+    post_isolation_transmission >= 0, post_isolation_transmission <= 1
+  )
   structure(
-    list(quarantine = quarantine, test_sensitivity = test_sensitivity),
+    list(quarantine = quarantine, test_sensitivity = test_sensitivity,
+         post_isolation_transmission = post_isolation_transmission),
     class = "ringbp_intervention_opts"
   )
 }
@@ -130,10 +134,4 @@ sim_opts <- function(cap_max_days = 350, cap_cases = 5000) {
   list(type = type, args = args)
 }
 
-#' Compute the mean of a distribution spec via Julia
-#' @noRd
-.dist_mean <- function(spec) {
-  d <- .normalise_dist(spec)
-  JuliaCall::julia_call("_jl_dist_mean", d$type, d$args)
-}
 

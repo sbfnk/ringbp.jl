@@ -3,11 +3,10 @@
 test_that("offspring_opts works with list input", {
   oo <- offspring_opts(
     community = list(dist = "NegBin", 2.5, 0.16),
-    isolated = list(dist = "NegBin", 0.5, 1)
+    asymptomatic = list(dist = "NegBin", 0.5, 0.16)
   )
   expect_s3_class(oo, "ringbp_offspring_opts")
   expect_true(is.list(oo$community))
-  expect_true(is.list(oo$isolated))
   expect_true(is.list(oo$asymptomatic))
 })
 
@@ -69,8 +68,10 @@ test_that("intervention_opts works as expected", {
   expect_s3_class(io, "ringbp_intervention_opts")
   expect_identical(
     vapply(io, class, FUN.VALUE = character(1)),
-    c(quarantine = "logical", test_sensitivity = "numeric")
+    c(quarantine = "logical", test_sensitivity = "numeric",
+      post_isolation_transmission = "numeric")
   )
+  expect_equal(io$post_isolation_transmission, 0)
 })
 
 test_that("sim_opts works as expected with defaults", {
