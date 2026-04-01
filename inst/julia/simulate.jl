@@ -1,10 +1,10 @@
-function _ringbp_sim(n, ic, off_type, off_params, asymp_type, asymp_params, resid_trans,
-    inc_type, inc_params, iso_type, iso_params,
+function _ringbp_sim(n, ic, off_type, off_args, asymp_type, asymp_args, resid_trans,
+    inc_type, inc_args, iso_type, iso_args,
     alpha, prob_asymp, traced, quarantine, test_sens,
     cap_cases, cap_days, latent, seed)
 
-  comm_dist = _make_dist(off_type, off_params)
-  asymp_dist = _make_dist(asymp_type, asymp_params)
+  comm_dist = _jl_dist(off_type, off_args)
+  asymp_dist = _jl_dist(asymp_type, asymp_args)
 
   # Use function-based offspring if asymptomatic distribution differs
   offspring = if comm_dist == asymp_dist
@@ -32,7 +32,7 @@ function _ringbp_sim(n, ic, off_type, off_params, asymp_type, asymp_params, resi
     BranchingProcess(offspring, gt_fn; n_types=1, latent_period=latent)
   end
 
-  iso_delay = _make_dist(iso_type, iso_params)
+  iso_delay = _jl_dist(iso_type, iso_args)
   iso = Isolation(delay=iso_delay, test_sensitivity=test_sens,
                   post_isolation_transmission=resid_trans)
   intv = AbstractIntervention[iso]
@@ -42,7 +42,7 @@ function _ringbp_sim(n, ic, off_type, off_params, asymp_type, asymp_params, resi
       quarantine_on_trace=quarantine))
   end
 
-  inc_dist = _make_dist(inc_type, inc_params)
+  inc_dist = _jl_dist(inc_type, inc_args)
   cbase = Disease(incubation_period=inc_dist, prob_asymptomatic=prob_asymp)
 
   ext = Bool[]

@@ -31,11 +31,11 @@ results <- scenario_sim(
   n = 500,
   initial_cases = 5,
   offspring = offspring_opts(
-    community = list(dist = "nbinom", mu = 2.5, size = 0.16)
+    community = list(dist = "NegBin", 2.5, 0.16)
   ),
   delays = delay_opts(
-    incubation_period = list(dist = "lnorm", meanlog = 1.57, sdlog = 0.65),
-    onset_to_isolation = list(dist = "weibull", shape = 1.65, scale = 4.29)
+    incubation_period = list(dist = "LogNormal", 1.57, 0.65),
+    onset_to_isolation = list(dist = "Weibull", 1.65, 4.29)
   ),
   event_probs = event_prob_opts(
     symptomatic_traced = 0.5,
@@ -47,6 +47,23 @@ results <- scenario_sim(
 )
 
 extinct_prob(results)
+```
+
+## Distribution specs
+
+Distributions are specified as `list(dist = "Name", param1, param2, ...)` using Julia/Distributions.jl constructor names and positional parameters. R-style aliases (`nbinom`, `pois`, `lnorm`, `weibull`, `gamma`, `exp`) are also accepted.
+
+```r
+# These are equivalent:
+list(dist = "NegBin", 2.5, 0.16)
+list(dist = "nbinom", 2.5, 0.16)
+
+# Any Distributions.jl distribution works:
+list(dist = "Poisson", 2.5)
+list(dist = "Geometric", 0.3)
+list(dist = "Binomial", 10, 0.5)
+list(dist = "LogNormal", 1.57, 0.65)
+list(dist = "Gamma", 2.0, 1.5)
 ```
 
 ## Parameter sweep
@@ -64,7 +81,7 @@ sweep_results <- lapply(seq_len(nrow(scenarios)), function(i) {
     n = 500,
     initial_cases = 5,
     offspring = offspring_opts(
-      community = list(dist = "nbinom", mu = scenarios$R0[i], size = 0.16)
+      community = list(dist = "NegBin", scenarios$R0[i], 0.16)
     ),
     event_probs = event_prob_opts(symptomatic_traced = scenarios$tracing[i])
   )
@@ -86,5 +103,4 @@ rbindlist(sweep_results)
 | API | Native R | Same R API, Julia engine |
 | Isolation | Yes | Yes |
 | Contact tracing | Yes | Yes |
-| Asymptomatic R | Separate distribution | Infectiousness scaling |
-| Offspring distributions | Any R function | NegBin, Poisson (list spec); R functions moment-matched |
+| Offspring distributions | Any R function | Any Distributions.jl distribution |

@@ -1,41 +1,20 @@
 #' Create offspring distribution options
 #'
-#' @param community Named list with `dist` and params (e.g.
-#'   `list(dist = "nbinom", mu = 2.5, size = 0.16)`), or a function `f(n)`
-#'   which will be approximated as negative binomial via moment matching.
+#' @param community Distribution spec: `list(dist = "NegBin", 2.5, 0.16)`.
+#'   Uses Julia/Distributions.jl names and positional params. R-style aliases
+#'   (nbinom, pois) are also accepted.
 #' @param isolated Offspring for isolated cases (default: no transmission).
-#'   Mapped to `residual_transmission` on the Isolation intervention as
-#'   `isolated_mu / community_mu`.
+#'   Mapped to `post_isolation_transmission` on the Isolation intervention as
+#'   `isolated_mean / community_mean`.
 #' @param asymptomatic Offspring for subclinical cases (default: same as
-#'   community). Implemented via infectiousness scaling.
+#'   community). Uses a separate offspring distribution per individual.
 #' @return A list of class `ringbp_offspring_opts`
 #' @export
 offspring_opts <- function(
-    community = list(dist = "nbinom", mu = 2.5, size = 0.16),
-    isolated = list(dist = "nbinom", mu = 0, size = 1),
+    community = list(dist = "NegBin", 2.5, 0.16),
+    isolated = list(dist = "Poisson", 0),
     asymptomatic = community
 ) {
-  if (is.function(community)) {
-    warning("Function-based offspring approximated as NegBin via moment matching")
-    community <- .wrap_dist_func(community, "community")
-  }
-  if (is.function(isolated)) {
-    warning("Function-based offspring approximated as NegBin via moment matching")
-    isolated <- .wrap_dist_func(isolated, "isolated")
-  }
-  if (is.function(asymptomatic)) {
-    warning("Function-based offspring approximated as NegBin via moment matching")
-    asymptomatic <- .wrap_dist_func(asymptomatic, "asymptomatic")
-  }
-  # Offspring distributions must be discrete (produce integer counts)
-  discrete_dists <- c("nbinom", "pois")
-  for (nm in c("community", "isolated", "asymptomatic")) {
-    spec <- get(nm)
-    if (!is.null(spec$dist) && !(spec$dist %in% discrete_dists)) {
-      stop("Offspring distribution '", nm, "' must be discrete (nbinom or pois), ",
-           "got '", spec$dist, "'")
-    }
-  }
   structure(
     list(community = community, isolated = isolated, asymptomatic = asymptomatic),
     class = "ringbp_offspring_opts"
@@ -44,14 +23,15 @@ offspring_opts <- function(
 
 #' Create delay distribution options
 #'
-#' @param incubation_period Named list with `dist` and params, or a function.
-#' @param onset_to_isolation Named list with `dist` and params, or a function.
+#' @param incubation_period Distribution spec (see [offspring_opts()] for
+#'   format). Default: `LogNormal(1.57, 0.65)`.
+#' @param onset_to_isolation Distribution spec. Default: `Weibull(1.65, 4.29)`.
 #' @param latent_period Minimum generation time (scalar, default 0).
 #' @return A list of class `ringbp_delay_opts`
 #' @export
 delay_opts <- function(
-    incubation_period = list(dist = "lnorm", meanlog = 1.57, sdlog = 0.65),
-    onset_to_isolation = list(dist = "weibull", shape = 1.65, scale = 4.29),
+    incubation_period = list(dist = "LogNormal", 1.57, 0.65),
+    onset_to_isolation = list(dist = "Weibull", 1.65, 4.29),
     latent_period = 0
 ) {
   if (latent_period > 0) {
@@ -129,19 +109,31 @@ sim_opts <- function(cap_max_days = 350, cap_cases = 5000) {
 
 # ── Internal helpers ─────────────────────────────────────────────────
 
-#' Wrap an R function-based distribution spec into our list format
-#' (best-effort: samples to estimate mean, uses nbinom fallback)
+# R-style distribution name aliases → Julia/Distributions.jl names
+.DIST_ALIASES <- c(
+  nbinom = "NegBin", pois = "Poisson",
+  lnorm = "LogNormal", weibull = "Weibull",
+  gamma = "Gamma", exp = "Exponential"
+)
+
+#' Normalise a distribution spec: resolve aliases, extract type and args
+#' @param spec A list with `dist` and positional or named params
+#' @return List with `type` (Julia name) and `args` (numeric vector)
 #' @noRd
-.wrap_dist_func <- function(f, name) {
-  # We can't pass arbitrary R functions to Julia, so we estimate
-  # the mean and dispersion from a large sample
-  sample <- f(10000)
-  m <- mean(sample)
-  v <- var(sample)
-  if (v <= m || m == 0) {
-    list(dist = "nbinom", mu = m, size = 1e6)
-  } else {
-    k <- m^2 / (v - m)
-    list(dist = "nbinom", mu = m, size = k)
-  }
+.normalise_dist <- function(spec) {
+  if (is.null(spec$dist)) stop("Distribution spec must have a 'dist' field")
+  type <- spec$dist
+  # Resolve R-style aliases
+  if (type %in% names(.DIST_ALIASES)) type <- .DIST_ALIASES[[type]]
+  # Extract positional params (everything except 'dist')
+  args <- as.double(unlist(spec[names(spec) != "dist"]))
+  list(type = type, args = args)
 }
+
+#' Compute the mean of a distribution spec via Julia
+#' @noRd
+.dist_mean <- function(spec) {
+  d <- .normalise_dist(spec)
+  JuliaCall::julia_call("_jl_dist_mean", d$type, d$args)
+}
+

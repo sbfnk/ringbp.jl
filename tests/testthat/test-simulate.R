@@ -1,12 +1,10 @@
-# Tests that require Julia — adapted from ringbp test-scenario_sim.R
-# and test-outbreak_model.R
+# Tests that require Julia
 
 test_that("scenario_sim has correct output format", {
-
   res <- scenario_sim(
     n = 3, initial_cases = 5, seed = 42,
     offspring = offspring_opts(
-      community = list(dist = "nbinom", mu = 2.5, size = 0.16)
+      community = list(dist = "NegBin", 2.5, 0.16)
     ),
     delays = delay_opts(),
     event_probs = event_prob_opts(
@@ -29,11 +27,10 @@ test_that("scenario_sim has correct output format", {
 })
 
 test_that("scenario_sim extinct attribute is correct length", {
-
   res <- scenario_sim(
     n = 5, initial_cases = 5, seed = 42,
     offspring = offspring_opts(
-      community = list(dist = "nbinom", mu = 2.5, size = 0.16)
+      community = list(dist = "NegBin", 2.5, 0.16)
     ),
     event_probs = event_prob_opts(symptomatic_traced = 0)
   )
@@ -44,11 +41,10 @@ test_that("scenario_sim extinct attribute is correct length", {
 })
 
 test_that("extinct_prob with R~0 gives 1", {
-
   res <- scenario_sim(
     n = 5, initial_cases = 5, seed = 42,
     offspring = offspring_opts(
-      community = list(dist = "nbinom", mu = 0.001, size = 1)
+      community = list(dist = "NegBin", 0.001, 1)
     ),
     event_probs = event_prob_opts(symptomatic_traced = 0),
     sim = sim_opts(cap_max_days = 100, cap_cases = 100)
@@ -57,11 +53,10 @@ test_that("extinct_prob with R~0 gives 1", {
 })
 
 test_that("extinct_prob with very high R gives 0", {
-
   res <- scenario_sim(
     n = 5, initial_cases = 5, seed = 42,
     offspring = offspring_opts(
-      community = list(dist = "nbinom", mu = 100, size = 0.16)
+      community = list(dist = "NegBin", 100, 0.16)
     ),
     event_probs = event_prob_opts(symptomatic_traced = 0),
     sim = sim_opts(cap_max_days = 100, cap_cases = 100)
@@ -70,11 +65,10 @@ test_that("extinct_prob with very high R gives 0", {
 })
 
 test_that("outbreak_model has correct output format", {
-
   res <- outbreak_model(
     initial_cases = 5, seed = 42,
     offspring = offspring_opts(
-      community = list(dist = "nbinom", mu = 2.5, size = 0.16)
+      community = list(dist = "NegBin", 2.5, 0.16)
     )
   )
   expect_s3_class(res, "data.table")
@@ -84,7 +78,6 @@ test_that("outbreak_model has correct output format", {
 })
 
 test_that("incubation_to_generation_time works", {
-
   gt <- incubation_to_generation_time(
     symptom_onset_time = 1:5,
     exposure_time = rep(0, 5),
@@ -98,7 +91,6 @@ test_that("incubation_to_generation_time works", {
 })
 
 test_that("incubation_to_generation_time respects latent_period", {
-
   lp <- 3
   gt <- incubation_to_generation_time(
     symptom_onset_time = 1:5,
@@ -111,7 +103,6 @@ test_that("incubation_to_generation_time respects latent_period", {
 })
 
 test_that("incubation_to_generation_time alpha skewness", {
-
   # Positive alpha = right skew (mean > median)
   gt_right <- incubation_to_generation_time(rep(100, 10000), rep(0, 10000),
     alpha = 10, seed = 1)
@@ -138,7 +129,7 @@ test_that("scenario_sim with contact tracing runs", {
   res <- scenario_sim(
     n = 3, initial_cases = 5, seed = 42,
     offspring = offspring_opts(
-      community = list(dist = "nbinom", mu = 2.5, size = 0.16)
+      community = list(dist = "NegBin", 2.5, 0.16)
     ),
     event_probs = event_prob_opts(symptomatic_traced = 0.5),
     sim = sim_opts(cap_max_days = 50, cap_cases = 500)
@@ -151,7 +142,7 @@ test_that("scenario_sim with quarantine runs", {
   res <- scenario_sim(
     n = 3, initial_cases = 5, seed = 42,
     offspring = offspring_opts(
-      community = list(dist = "nbinom", mu = 2.5, size = 0.16)
+      community = list(dist = "NegBin", 2.5, 0.16)
     ),
     event_probs = event_prob_opts(symptomatic_traced = 0.5),
     interventions = intervention_opts(quarantine = TRUE),
@@ -164,7 +155,7 @@ test_that("scenario_sim with reduced test sensitivity runs", {
   res <- scenario_sim(
     n = 3, initial_cases = 5, seed = 42,
     offspring = offspring_opts(
-      community = list(dist = "nbinom", mu = 2.5, size = 0.16)
+      community = list(dist = "NegBin", 2.5, 0.16)
     ),
     interventions = intervention_opts(test_sensitivity = 0.7),
     sim = sim_opts(cap_max_days = 50, cap_cases = 500)
@@ -176,8 +167,8 @@ test_that("scenario_sim with asymptomatic scaling runs", {
   res <- scenario_sim(
     n = 3, initial_cases = 5, seed = 42,
     offspring = offspring_opts(
-      community = list(dist = "nbinom", mu = 2.5, size = 0.16),
-      asymptomatic = list(dist = "nbinom", mu = 1.0, size = 0.16)
+      community = list(dist = "NegBin", 2.5, 0.16),
+      asymptomatic = list(dist = "NegBin", 1.0, 0.16)
     ),
     event_probs = event_prob_opts(asymptomatic = 0.3),
     sim = sim_opts(cap_max_days = 50, cap_cases = 500)
@@ -189,9 +180,9 @@ test_that("scenario_sim with all interventions combined", {
   res <- scenario_sim(
     n = 3, initial_cases = 5, seed = 42,
     offspring = offspring_opts(
-      community = list(dist = "nbinom", mu = 2.5, size = 0.16),
-      isolated = list(dist = "nbinom", mu = 0.5, size = 1),
-      asymptomatic = list(dist = "nbinom", mu = 1.0, size = 0.16)
+      community = list(dist = "NegBin", 2.5, 0.16),
+      isolated = list(dist = "NegBin", 0.5, 1),
+      asymptomatic = list(dist = "NegBin", 1.0, 0.16)
     ),
     event_probs = event_prob_opts(
       asymptomatic = 0.3,
@@ -203,4 +194,41 @@ test_that("scenario_sim with all interventions combined", {
   )
   expect_s3_class(res, "data.table")
   expect_true(!is.null(attr(res, "extinct")))
+})
+
+test_that("scenario_sim with Poisson offspring works", {
+  res <- scenario_sim(
+    n = 3, initial_cases = 5, seed = 42,
+    offspring = offspring_opts(
+      community = list(dist = "Poisson", 2.5)
+    ),
+    sim = sim_opts(cap_max_days = 50, cap_cases = 500)
+  )
+  expect_s3_class(res, "data.table")
+})
+
+test_that("scenario_sim with Geometric offspring works", {
+  res <- scenario_sim(
+    n = 3, initial_cases = 5, seed = 42,
+    offspring = offspring_opts(
+      community = list(dist = "Geometric", 0.3)
+    ),
+    sim = sim_opts(cap_max_days = 50, cap_cases = 500)
+  )
+  expect_s3_class(res, "data.table")
+})
+
+test_that("scenario_sim with R-style aliases works", {
+  res <- scenario_sim(
+    n = 3, initial_cases = 5, seed = 42,
+    offspring = offspring_opts(
+      community = list(dist = "nbinom", 2.5, 0.16)
+    ),
+    delays = delay_opts(
+      incubation_period = list(dist = "lnorm", 1.57, 0.65),
+      onset_to_isolation = list(dist = "weibull", 1.65, 4.29)
+    ),
+    sim = sim_opts(cap_max_days = 50, cap_cases = 500)
+  )
+  expect_s3_class(res, "data.table")
 })

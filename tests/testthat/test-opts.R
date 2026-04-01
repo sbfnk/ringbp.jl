@@ -1,10 +1,9 @@
-# Adapted from ringbp test-opts.R
 # Tests that don't require Julia (pure R)
 
 test_that("offspring_opts works with list input", {
   oo <- offspring_opts(
-    community = list(dist = "nbinom", mu = 2.5, size = 0.16),
-    isolated = list(dist = "nbinom", mu = 0.5, size = 1)
+    community = list(dist = "NegBin", 2.5, 0.16),
+    isolated = list(dist = "NegBin", 0.5, 1)
   )
   expect_s3_class(oo, "ringbp_offspring_opts")
   expect_true(is.list(oo$community))
@@ -14,24 +13,22 @@ test_that("offspring_opts works with list input", {
 
 test_that("offspring_opts asymptomatic defaults to community", {
   oo <- offspring_opts(
-    community = list(dist = "nbinom", mu = 2.5, size = 0.16)
+    community = list(dist = "NegBin", 2.5, 0.16)
   )
   expect_identical(oo$community, oo$asymptomatic)
 })
 
-test_that("offspring_opts wraps function inputs", {
+test_that("offspring_opts accepts R-style aliases", {
   oo <- offspring_opts(
-    community = function(n) rnbinom(n, mu = 2, size = 0.5)
+    community = list(dist = "nbinom", 2.5, 0.16)
   )
   expect_s3_class(oo, "ringbp_offspring_opts")
-  expect_true(is.list(oo$community))
-  expect_true(oo$community$mu > 0)
 })
 
 test_that("delay_opts works as expected", {
   dd <- delay_opts(
-    incubation_period = list(dist = "weibull", shape = 2.32, scale = 6.49),
-    onset_to_isolation = list(dist = "weibull", shape = 1.65, scale = 4.29)
+    incubation_period = list(dist = "Weibull", 2.32, 6.49),
+    onset_to_isolation = list(dist = "Weibull", 1.65, 4.29)
   )
   expect_s3_class(dd, "ringbp_delay_opts")
   expect_identical(dd$latent_period, 0)
@@ -40,8 +37,8 @@ test_that("delay_opts works as expected", {
 test_that("delay_opts warns with latent_period > 0", {
   expect_warning(
     delay_opts(
-      incubation_period = list(dist = "lnorm", meanlog = 1, sdlog = 0.5),
-      onset_to_isolation = list(dist = "weibull", shape = 2, scale = 5),
+      incubation_period = list(dist = "LogNormal", 1, 0.5),
+      onset_to_isolation = list(dist = "Weibull", 2, 5),
       latent_period = 1
     ),
     regexp = "latent_period"
@@ -92,4 +89,16 @@ test_that("sim_opts works as expected with arguments", {
   expect_s3_class(so, "ringbp_sim_opts")
   expect_equal(so$cap_max_days, 1000)
   expect_equal(so$cap_cases, 1000)
+})
+
+test_that(".normalise_dist resolves aliases", {
+  d <- ringbp:::.normalise_dist(list(dist = "nbinom", 2.5, 0.16))
+  expect_equal(d$type, "NegBin")
+  expect_equal(d$args, c(2.5, 0.16))
+})
+
+test_that(".normalise_dist passes Julia names through", {
+  d <- ringbp:::.normalise_dist(list(dist = "Geometric", 0.3))
+  expect_equal(d$type, "Geometric")
+  expect_equal(d$args, 0.3)
 })

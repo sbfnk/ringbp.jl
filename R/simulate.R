@@ -19,27 +19,23 @@ scenario_sim <- function(
 ) {
   .ensure_julia()
 
-  # Validate distribution specs
-  .validate_dist(offspring$community)
-  .validate_dist(offspring$asymptomatic)
-  .validate_dist(delays$incubation_period)
-  .validate_dist(delays$onset_to_isolation)
+  comm <- .normalise_dist(offspring$community)
+  asymp <- .normalise_dist(offspring$asymptomatic)
+  inc <- .normalise_dist(delays$incubation_period)
+  iso <- .normalise_dist(delays$onset_to_isolation)
 
   comm_mean <- .dist_mean(offspring$community)
   iso_mean <- .dist_mean(offspring$isolated)
   resid_trans <- if (comm_mean > 0) iso_mean / comm_mean else 0.0
 
-  # Strip 'dist' key to get just the numeric parameters
-  .dp <- function(spec) spec[names(spec) != "dist"]
-
   r <- JuliaCall::julia_call("_ringbp_sim",
     as.integer(n),
     as.integer(initial_cases),
-    offspring$community$dist, .dp(offspring$community),
-    offspring$asymptomatic$dist, .dp(offspring$asymptomatic),
+    comm$type, comm$args,
+    asymp$type, asymp$args,
     as.double(resid_trans),
-    delays$incubation_period$dist, .dp(delays$incubation_period),
-    delays$onset_to_isolation$dist, .dp(delays$onset_to_isolation),
+    inc$type, inc$args,
+    iso$type, iso$args,
     as.double(event_probs$alpha),
     as.double(event_probs$asymptomatic),
     as.double(event_probs$symptomatic_traced),
@@ -160,39 +156,4 @@ incubation_to_generation_time <- function(
     as.double(latent_period),
     rng_seed
   )
-}
-
-# ── Internal ─────────────────────────────────────────────────────────
-
-.dist_mean <- function(spec) {
-  switch(spec$dist,
-    nbinom = spec$mu,
-    pois = spec$lambda,
-    gamma = spec$shape * spec$scale,
-    lnorm = exp(spec$meanlog + spec$sdlog^2 / 2),
-    weibull = spec$scale * gamma(1 + 1 / spec$shape),
-    exp = 1 / spec$rate,
-    stop("Unknown distribution: ", spec$dist)
-  )
-}
-
-# Required parameter names per distribution type
-.DIST_PARAMS <- list(
-  nbinom = c("mu", "size"),
-  pois = "lambda",
-  lnorm = c("meanlog", "sdlog"),
-  weibull = c("shape", "scale"),
-  gamma = c("shape", "scale"),
-  exp = "rate"
-)
-
-.validate_dist <- function(spec) {
-  if (is.null(spec$dist)) stop("Distribution spec must have a 'dist' field")
-  required <- .DIST_PARAMS[[spec$dist]]
-  if (is.null(required)) stop("Unknown distribution type: ", spec$dist)
-  missing <- setdiff(required, names(spec))
-  if (length(missing) > 0) {
-    stop("Distribution '", spec$dist, "' requires: ",
-         paste(missing, collapse = ", "))
-  }
 }
