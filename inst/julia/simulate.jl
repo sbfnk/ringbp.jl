@@ -1,4 +1,4 @@
-function _ringbp_sim(n, ic, off_type, off_args, asymp_type, asymp_args, resid_trans,
+function _ringbp_sim(n, ic, off_type, off_args, asymp_type, asymp_args, post_iso_trans,
     inc_type, inc_args, iso_type, iso_args,
     alpha, prob_asymp, traced, quarantine, test_sens,
     cap_cases, cap_days, latent, seed)
@@ -34,7 +34,7 @@ function _ringbp_sim(n, ic, off_type, off_args, asymp_type, asymp_args, resid_tr
 
   iso_delay = _jl_dist(iso_type, iso_args)
   iso = Isolation(delay=iso_delay, test_sensitivity=test_sens,
-                  post_isolation_transmission=resid_trans)
+                  post_isolation_transmission=post_iso_trans)
   intv = AbstractIntervention[iso]
   if traced > 0
     push!(intv, ContactTracing(

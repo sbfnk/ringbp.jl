@@ -18,7 +18,7 @@ Then install the R package:
 
 ```r
 # install.packages("remotes")
-remotes::install_github("sbfnk/ringbp")
+remotes::install_github("sbfnk/ringbp.jl")
 ```
 
 ## Quick start

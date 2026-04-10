@@ -133,5 +133,3 @@ sim_opts <- function(cap_max_days = 350, cap_cases = 5000) {
   args <- as.double(unlist(spec[names(spec) != "dist"]))
   list(type = type, args = args)
 }
-
-
