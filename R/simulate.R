@@ -24,7 +24,7 @@ scenario_sim <- function(
   inc <- .normalise_dist(delays$incubation_period)
   iso <- .normalise_dist(delays$onset_to_isolation)
 
-  r <- JuliaCall::julia_call("_ringbp_sim",
+  r <- juliaready::call_julia("_ringbp_sim",
     as.integer(n),
     as.integer(initial_cases),
     comm$type, comm$args,
@@ -145,7 +145,7 @@ incubation_to_generation_time <- function(
   } else {
     as.integer(sample.int(.Machine$integer.max, 1))
   }
-  JuliaCall::julia_call("_incub_to_gt",
+  juliaready::call_julia("_incub_to_gt",
     as.double(symptom_onset_time),
     as.double(exposure_time),
     as.double(alpha),
