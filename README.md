@@ -21,6 +21,18 @@ Then install the R package:
 remotes::install_github("sbfnk/ringbp.jl")
 ```
 
+The first call to `setup_ringbp()` will install EpiBranch.jl and pre-compile it. This takes ~1 minute the first time but is cached afterwards.
+
+### Troubleshooting
+
+If `setup_ringbp()` fails or R crashes during Julia setup, the most likely cause is a stale or missing Julia precompile cache for EpiBranch.jl interacting badly with JuliaCall. The package now precompiles EpiBranch in a standalone Julia subprocess to avoid this, but if you bypass that (e.g. `julia_bin = ""`), you can fix it manually by running once from a terminal:
+
+```bash
+julia -e 'using EpiBranch'
+```
+
+then retrying `setup_ringbp()`.
+
 ## Quick start
 
 ```r

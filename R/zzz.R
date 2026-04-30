@@ -2,26 +2,38 @@
 .ringbp_env$julia_initialised <- FALSE
 
 #' Set up Julia and load EpiBranch.jl
-#' @param install If TRUE, install EpiBranch.jl if not found
+#'
+#' Pre-compiles EpiBranch.jl in a standalone Julia subprocess before loading
+#' it via JuliaCall. This avoids a segfault that can occur when JuliaCall
+#' tries to load a package whose precompile cache is missing or stale (a
+#' known interaction between JuliaCall and recent Julia versions, including
+#' 1.10+ on Linux). After the standalone precompile, the subsequent
+#' `using EpiBranch` from JuliaCall just loads the cached image and is safe.
+#'
+#' @param install If TRUE, install EpiBranch.jl if not found.
+#' @param julia_bin Path to the `julia` executable (default: search PATH).
 #' @export
-setup_ringbp <- function(install = TRUE) {
+setup_ringbp <- function(install = TRUE, julia_bin = Sys.which("julia")) {
   if (.ringbp_env$julia_initialised) return(invisible(NULL))
-  suppressWarnings(JuliaCall::julia_setup())
 
-  if (install) {
-    tryCatch(JuliaCall::julia_eval("using EpiBranch"), error = function(e) {
-      message("Installing EpiBranch.jl...")
-      JuliaCall::julia_eval(
-        'import Pkg; Pkg.add(url="https://github.com/epiforecasts/EpiBranch.jl")')
-      JuliaCall::julia_eval("using EpiBranch")
-    })
+  # Step 1: precompile EpiBranch.jl in a standalone Julia subprocess.
+  # This avoids the JuliaCall + Julia precompile-cache segfault.
+  if (nzchar(julia_bin) && file.exists(julia_bin)) {
+    .precompile_epibranch(julia_bin, install = install)
   } else {
-    JuliaCall::julia_eval("using EpiBranch")
+    warning("julia executable not found; skipping standalone precompile. ",
+            "If setup_ringbp() crashes, run `julia -e 'using EpiBranch'` ",
+            "manually first to populate the precompile cache.",
+            call. = FALSE)
   }
+
+  # Step 2: initialise JuliaCall and load packages from the warm cache.
+  suppressWarnings(JuliaCall::julia_setup())
+  JuliaCall::julia_eval("using EpiBranch")
   JuliaCall::julia_eval("using Distributions, Random")
 
-  # Load Julia bridge files wrapped in begin...end blocks
-  # (include() has world-age issues; bare multi-function eval crashes)
+  # Step 3: load Julia bridge files wrapped in begin...end blocks
+  # (include() has world-age issues; bare multi-function eval crashes).
   julia_dir <- system.file("julia", package = "ringbp")
   for (f in c("dist_lookup.jl", "simulate.jl", "generation_time.jl")) {
     path <- file.path(julia_dir, f)
@@ -33,6 +45,25 @@ setup_ringbp <- function(install = TRUE) {
 
   .ringbp_env$julia_initialised <- TRUE
   message("ringbp ready")
+  invisible(NULL)
+}
+
+#' @noRd
+.precompile_epibranch <- function(julia_bin, install) {
+  # Try `using EpiBranch` directly; if that fails and install=TRUE, install it.
+  res <- system2(julia_bin, args = c("--startup-file=no", "-e", shQuote("using EpiBranch")),
+                 stdout = TRUE, stderr = TRUE)
+  status <- attr(res, "status")
+  if (!is.null(status) && status != 0) {
+    if (install) {
+      message("Installing EpiBranch.jl...")
+      install_cmd <- 'import Pkg; Pkg.add(url="https://github.com/epiforecasts/EpiBranch.jl"); using EpiBranch'
+      system2(julia_bin, args = c("--startup-file=no", "-e", shQuote(install_cmd)),
+              stdout = "", stderr = "")
+    } else {
+      stop("EpiBranch.jl is not installed and install = FALSE")
+    }
+  }
   invisible(NULL)
 }
 
