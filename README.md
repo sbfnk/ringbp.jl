@@ -1,6 +1,8 @@
-# ringbp
+# ringbpjl
 
 R package providing the [ringbp](https://github.com/epiforecasts/ringbp) API for simulating branching process outbreaks with interventions, powered by the [EpiBranch.jl](https://epiforecasts.io/EpiBranch.jl/dev/) Julia simulation engine.
+
+The package is named `ringbpjl` (not `ringbp`) so that installing it does not overwrite the original [ringbp](https://github.com/epiforecasts/ringbp) R package — you can have both installed side by side.
 
 > ⚠️ **Experimental.** This package is a research prototype exploring Julia as a backend. For production use, please use the original [ringbp R package](https://github.com/epiforecasts/ringbp).
 
@@ -23,22 +25,22 @@ Then install the R package:
 remotes::install_github("sbfnk/ringbp.jl")
 ```
 
-The first call to `setup_ringbp()` will install EpiBranch.jl and pre-compile it. This takes ~1 minute the first time but is cached afterwards.
+The first call to `setup_ringbpjl()` will install EpiBranch.jl and pre-compile it. This takes ~1 minute the first time but is cached afterwards.
 
 ### Troubleshooting
 
-If `setup_ringbp()` fails or R crashes during Julia setup, the most likely cause is a stale or missing Julia precompile cache for EpiBranch.jl interacting badly with JuliaCall. The package now precompiles EpiBranch in a standalone Julia subprocess to avoid this, but if you bypass that (e.g. `julia_bin = ""`), you can fix it manually by running once from a terminal:
+If `setup_ringbpjl()` fails or R crashes during Julia setup, the most likely cause is a stale or missing Julia precompile cache for EpiBranch.jl interacting badly with JuliaCall. The package now precompiles EpiBranch in a standalone Julia subprocess to avoid this, but if you bypass that (e.g. `julia_bin = ""`), you can fix it manually by running once from a terminal:
 
 ```bash
 julia -e 'using EpiBranch'
 ```
 
-then retrying `setup_ringbp()`.
+then retrying `setup_ringbpjl()`.
 
 ## Quick start
 
 ```r
-library(ringbp)
+library(ringbpjl)
 
 # First call initialises Julia (takes ~30s, subsequent calls are fast)
 results <- scenario_sim(
@@ -111,8 +113,8 @@ rbindlist(sweep_results)
 
 ## Comparison with ringbp (R)
 
-| Feature | ringbp (R) | ringbp (Julia) |
-|---------|------------|----------------|
+| Feature | ringbp (R) | ringbpjl |
+|---------|------------|----------|
 | Simulation speed | Baseline | Potentially faster (Julia JIT) |
 | API | Native R | Same R API, Julia engine |
 | Isolation | Yes | Yes |

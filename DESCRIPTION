@@ -1,4 +1,4 @@
-Package: ringbp
+Package: ringbpjl
 Title: Branching Process Outbreak Simulation Powered by Julia
 Version: 0.1.0
 Authors@R:

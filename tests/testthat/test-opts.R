@@ -93,13 +93,13 @@ test_that("sim_opts works as expected with arguments", {
 })
 
 test_that(".normalise_dist resolves aliases", {
-  d <- ringbp:::.normalise_dist(list(dist = "nbinom", 2.5, 0.16))
+  d <- ringbpjl:::.normalise_dist(list(dist = "nbinom", 2.5, 0.16))
   expect_equal(d$type, "NegBin")
   expect_equal(d$args, c(2.5, 0.16))
 })
 
 test_that(".normalise_dist passes Julia names through", {
-  d <- ringbp:::.normalise_dist(list(dist = "Geometric", 0.3))
+  d <- ringbpjl:::.normalise_dist(list(dist = "Geometric", 0.3))
   expect_equal(d$type, "Geometric")
   expect_equal(d$args, 0.3)
 })

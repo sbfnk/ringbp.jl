@@ -1,5 +1,5 @@
-.ringbp_env <- new.env(parent = emptyenv())
-.ringbp_env$julia_initialised <- FALSE
+.ringbpjl_env <- new.env(parent = emptyenv())
+.ringbpjl_env$julia_initialised <- FALSE
 
 #' Set up Julia and load EpiBranch.jl
 #'
@@ -13,8 +13,8 @@
 #' @param install If TRUE, install EpiBranch.jl if not found.
 #' @param julia_bin Path to the `julia` executable (default: search PATH).
 #' @export
-setup_ringbp <- function(install = TRUE, julia_bin = Sys.which("julia")) {
-  if (.ringbp_env$julia_initialised) return(invisible(NULL))
+setup_ringbpjl <- function(install = TRUE, julia_bin = Sys.which("julia")) {
+  if (.ringbpjl_env$julia_initialised) return(invisible(NULL))
 
   # Step 1: precompile EpiBranch.jl in a standalone Julia subprocess.
   # This avoids the JuliaCall + Julia precompile-cache segfault.
@@ -22,7 +22,7 @@ setup_ringbp <- function(install = TRUE, julia_bin = Sys.which("julia")) {
     .precompile_epibranch(julia_bin, install = install)
   } else {
     warning("julia executable not found; skipping standalone precompile. ",
-            "If setup_ringbp() crashes, run `julia -e 'using EpiBranch'` ",
+            "If setup_ringbpjl() crashes, run `julia -e 'using EpiBranch'` ",
             "manually first to populate the precompile cache.",
             call. = FALSE)
   }
@@ -34,7 +34,7 @@ setup_ringbp <- function(install = TRUE, julia_bin = Sys.which("julia")) {
 
   # Step 3: load Julia bridge files wrapped in begin...end blocks
   # (include() has world-age issues; bare multi-function eval crashes).
-  julia_dir <- system.file("julia", package = "ringbp")
+  julia_dir <- system.file("julia", package = "ringbpjl")
   for (f in c("dist_lookup.jl", "simulate.jl", "generation_time.jl")) {
     path <- file.path(julia_dir, f)
     if (file.exists(path)) {
@@ -43,8 +43,8 @@ setup_ringbp <- function(install = TRUE, julia_bin = Sys.which("julia")) {
     }
   }
 
-  .ringbp_env$julia_initialised <- TRUE
-  message("ringbp ready")
+  .ringbpjl_env$julia_initialised <- TRUE
+  message("ringbpjl ready")
   invisible(NULL)
 }
 
@@ -68,5 +68,5 @@ setup_ringbp <- function(install = TRUE, julia_bin = Sys.which("julia")) {
 }
 
 .ensure_julia <- function() {
-  if (!.ringbp_env$julia_initialised) setup_ringbp()
+  if (!.ringbpjl_env$julia_initialised) setup_ringbpjl()
 }

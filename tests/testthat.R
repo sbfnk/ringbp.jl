@@ -1,4 +1,4 @@
 library(testthat)
-library(ringbp)
+library(ringbpjl)
 
-test_check("ringbp")
+test_check("ringbpjl")
