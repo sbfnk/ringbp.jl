@@ -12,7 +12,10 @@ Description: Simulate branching process outbreaks with non-pharmaceutical
 License: MIT + file LICENSE
 Imports:
     JuliaCall,
-    data.table
+    data.table,
+    juliaready
+Remotes:
+    sbfnk/juliaready
 Suggests:
     ggplot2,
     testthat (>= 3.0.0)
