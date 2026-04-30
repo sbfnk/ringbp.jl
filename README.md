@@ -1,6 +1,6 @@
 # ringbp
 
-R package providing the [ringbp](https://github.com/epiforecasts/ringbp) API for simulating branching process outbreaks with interventions, powered by the [EpiBranch.jl](https://github.com/epiforecasts/EpiBranch.jl) Julia simulation engine.
+R package providing the [ringbp](https://github.com/epiforecasts/ringbp) API for simulating branching process outbreaks with interventions, powered by the [EpiBranch.jl](https://epiforecasts.io/EpiBranch.jl/dev/) Julia simulation engine.
 
 ## Why?
 
