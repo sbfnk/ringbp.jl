@@ -3,36 +3,54 @@
 
 #' Set up Julia and load EpiBranch.jl
 #'
-#' Pre-compiles EpiBranch.jl in a standalone Julia subprocess before loading
-#' it via JuliaCall. This avoids a segfault that can occur when JuliaCall
-#' tries to load a package whose precompile cache is missing or stale (a
-#' known interaction between JuliaCall and recent Julia versions, including
-#' 1.10+ on Linux). After the standalone precompile, the subsequent
-#' `using EpiBranch` from JuliaCall just loads the cached image and is safe.
+#' Installs and precompiles EpiBranch.jl in a standalone Julia subprocess
+#' before initialising JuliaCall. This avoids segfaults that can occur
+#' when JuliaCall triggers Julia precompilation from inside its embedded
+#' Julia process — a known issue, especially on Linux/macOS with Julia
+#' 1.10+ when stale caches need rebuilding.
+#'
+#' Importantly, the subprocess uses the *same* Julia binary that JuliaCall
+#' will use (resolved via `JuliaCall:::julia_locate()`), so they share a
+#' depot and precompile cache. This matters on systems with multiple Julia
+#' installations (e.g. homebrew + juliaup).
 #'
 #' @param install If TRUE, install EpiBranch.jl if not found.
-#' @param julia_bin Path to the `julia` executable (default: search PATH).
 #' @export
-setup_ringbpjl <- function(install = TRUE, julia_bin = Sys.which("julia")) {
+setup_ringbpjl <- function(install = TRUE) {
   if (.ringbpjl_env$julia_initialised) return(invisible(NULL))
 
-  # Step 1: precompile EpiBranch.jl in a standalone Julia subprocess.
-  # This avoids the JuliaCall + Julia precompile-cache segfault.
-  if (nzchar(julia_bin) && file.exists(julia_bin)) {
-    .precompile_epibranch(julia_bin, install = install)
-  } else {
-    warning("julia executable not found; skipping standalone precompile. ",
-            "If setup_ringbpjl() crashes, run `julia -e 'using EpiBranch'` ",
-            "manually first to populate the precompile cache.",
-            call. = FALSE)
+  # Step 1: find the Julia binary JuliaCall would use, without
+  # actually starting JuliaCall (which can segfault on stale caches).
+  julia_bin <- .find_julia_bin()
+  if (!nzchar(julia_bin) || !file.exists(julia_bin)) {
+    stop("Could not find Julia. Install from https://julialang.org/ ",
+         "(juliaup recommended) or set JULIA_HOME.", call. = FALSE)
   }
 
-  # Step 2: initialise JuliaCall and load packages from the warm cache.
+  # Step 2: ensure EpiBranch is installed and its precompile cache is fresh.
+  # `using EpiBranch` in a subprocess triggers any needed precompilation
+  # without crashing R.
+  ok <- .julia_subprocess(julia_bin, "using EpiBranch", check = FALSE)
+  if (!ok) {
+    if (install) {
+      message("Installing EpiBranch.jl...")
+      .julia_subprocess(julia_bin, paste(
+        'import Pkg;',
+        'Pkg.add(url="https://github.com/epiforecasts/EpiBranch.jl");',
+        'using EpiBranch'
+      ))
+    } else {
+      stop("EpiBranch.jl is not installed and install = FALSE", call. = FALSE)
+    }
+  }
+
+  # Step 3: initialise JuliaCall — EpiBranch's cache is now warm so
+  # `using EpiBranch` from inside JuliaCall is safe.
   suppressWarnings(JuliaCall::julia_setup())
   JuliaCall::julia_eval("using EpiBranch")
   JuliaCall::julia_eval("using Distributions, Random")
 
-  # Step 3: load Julia bridge files wrapped in begin...end blocks
+  # Step 4: load Julia bridge files wrapped in begin...end blocks
   # (include() has world-age issues; bare multi-function eval crashes).
   julia_dir <- system.file("julia", package = "ringbpjl")
   for (f in c("dist_lookup.jl", "simulate.jl", "generation_time.jl")) {
@@ -48,23 +66,36 @@ setup_ringbpjl <- function(install = TRUE, julia_bin = Sys.which("julia")) {
   invisible(NULL)
 }
 
+#' Find the Julia binary that JuliaCall would use.
+#' Prefers JuliaCall's own detection logic, falls back to PATH.
 #' @noRd
-.precompile_epibranch <- function(julia_bin, install) {
-  # Try `using EpiBranch` directly; if that fails and install=TRUE, install it.
-  res <- system2(julia_bin, args = c("--startup-file=no", "-e", shQuote("using EpiBranch")),
-                 stdout = TRUE, stderr = TRUE)
-  status <- attr(res, "status")
-  if (!is.null(status) && status != 0) {
-    if (install) {
-      message("Installing EpiBranch.jl...")
-      install_cmd <- 'import Pkg; Pkg.add(url="https://github.com/epiforecasts/EpiBranch.jl"); using EpiBranch'
-      system2(julia_bin, args = c("--startup-file=no", "-e", shQuote(install_cmd)),
-              stdout = "", stderr = "")
-    } else {
-      stop("EpiBranch.jl is not installed and install = FALSE")
-    }
+.find_julia_bin <- function() {
+  bindir <- tryCatch(JuliaCall:::julia_locate(), error = function(e) NULL)
+  if (!is.null(bindir) && nzchar(bindir)) {
+    exe <- if (.Platform$OS.type == "windows") "julia.exe" else "julia"
+    bin <- file.path(bindir, exe)
+    if (file.exists(bin)) return(bin)
   }
-  invisible(NULL)
+  Sys.which("julia")
+}
+
+#' Run a Julia command in a subprocess
+#' @param check If TRUE, error on non-zero exit. Otherwise return TRUE/FALSE.
+#' @noRd
+.julia_subprocess <- function(julia_bin, code, check = TRUE) {
+  res <- suppressWarnings(system2(
+    julia_bin,
+    args = c("--startup-file=no", "-e", shQuote(code)),
+    stdout = if (check) "" else FALSE,
+    stderr = if (check) "" else FALSE
+  ))
+  status <- if (is.numeric(res)) res else attr(res, "status")
+  ok <- is.null(status) || status == 0
+  if (check && !ok) {
+    stop("Julia subprocess failed (exit ", status, "). Code:\n", code,
+         call. = FALSE)
+  }
+  ok
 }
 
 .ensure_julia <- function() {
