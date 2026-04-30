@@ -2,6 +2,8 @@
 
 R package providing the [ringbp](https://github.com/epiforecasts/ringbp) API for simulating branching process outbreaks with interventions, powered by the [EpiBranch.jl](https://epiforecasts.io/EpiBranch.jl/dev/) Julia simulation engine.
 
+> ⚠️ **Experimental.** This package is a research prototype exploring Julia as a backend. For production use, please use the original [ringbp R package](https://github.com/epiforecasts/ringbp).
+
 ## Why?
 
 This package explores using Julia as a simulation backend for the ringbp interface. Julia can offer significant performance advantages for computationally intensive simulations, which is particularly relevant for large parameter sweeps. The familiar ringbp API is preserved so that existing workflows carry over.
