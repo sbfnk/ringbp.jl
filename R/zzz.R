@@ -2,18 +2,21 @@
 
 #' Set up Julia and load EpiBranch.jl
 #'
-#' Initialises Julia and loads the Julia-side bridge code. Idempotent:
-#' subsequent calls are no-ops. Heavy lifting is delegated to
-#' [juliaready::julia_ready()] and [juliaready::julia_load_bridge()].
+#' Activates the bundled `inst/julia/` project (which pins EpiBranch.jl,
+#' Distributions, and Random at the versions tested with this package),
+#' starts the JuliaConnectoR server, and loads the bridge code.
+#' Idempotent: subsequent calls are no-ops. Heavy lifting is delegated
+#' to [juliaready::julia_ready()] and [juliaready::julia_load_bridge()].
 #'
-#' @param install If `TRUE`, install EpiBranch.jl if not found.
+#' @param install Unused; kept for backward compatibility. The project
+#'   manifest now controls what is installed.
 #' @export
 setup_ringbpjl <- function(install = TRUE) {
   juliaready::julia_ready(
     packages  = c("EpiBranch", "Distributions", "Random"),
-    github    = c(EpiBranch = "epiforecasts/EpiBranch.jl"),
     state_env = .ringbpjl_env,
-    install   = install
+    project   = system.file("julia", package = "ringbpjl"),
+    install   = FALSE
   )
   juliaready::julia_load_bridge(
     package = "ringbpjl",
